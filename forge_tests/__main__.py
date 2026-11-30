@@ -376,9 +376,28 @@ def main(argv: list[str] | None = None) -> int:
         metavar="DOSSIER",
         help=(
             "produire les livrables derives dans ce dossier de PROPOSITION, HORS du projet "
-            "audite (G-1) : cahier de tests fonctionnels, cahier de tests techniques, jeu de "
-            "donnees synthetique et dashboard HTML autonome. Regeneres a chaque audit, y "
-            "compris sous `--reprendre`"
+            "audite (G-1) : cahier de tests fonctionnels, cahier de tests techniques et jeu de "
+            "donnees synthetique. Le dashboard HTML, lui, s ecrit toujours dans "
+            "`<cible>/output/` (TF-2926). Regeneres a chaque audit, y compris sous `--reprendre`"
+        ),
+    )
+    parser.add_argument(
+        "--sans-dashboard",
+        action="store_true",
+        help=(
+            "ne pas ecrire le dashboard HTML dans `<cible>/output/`. Sans cette option, chaque "
+            "audit l y ecrit, avec ou sans --livrables (TF-2926)"
+        ),
+    )
+    parser.add_argument(
+        "--depuis",
+        type=Path,
+        default=None,
+        metavar="RAPPORT.json",
+        help=(
+            "ne rien mesurer : relire ce rapport et en deriver le dashboard (et les livrables "
+            "si --livrables est donne), dates du jour du rapport (TF-2926). Sert a produire le "
+            "dashboard d un audit deja joue"
         ),
     )
     parser.add_argument(
@@ -409,9 +428,9 @@ def main(argv: list[str] | None = None) -> int:
         "--copie-output",
         action="store_true",
         help=(
-            "avec --livrables : deposer aussi une copie du dashboard DATE dans `<cible>/output/`, "
-            "piece exigee par ETAPE-MEP § 4 du pilot (TF-1808). Seul ce fichier entre dans le "
-            "projet, et seulement sous `output/`, que l audit exclut de son perimetre"
+            "SANS EFFET depuis TF-2926, garde pour les commandes existantes : le dashboard DATE "
+            "s ecrit desormais toujours dans `<cible>/output/`, piece exigee par ETAPE-MEP § 4 "
+            "du pilot (TF-1808)"
         ),
     )
     parser.add_argument(
@@ -427,8 +446,10 @@ def main(argv: list[str] | None = None) -> int:
         ),
     )
     args = parser.parse_args(argv)
-    if args.copie_output and args.livrables is None:
-        parser.error("--copie-output exige --livrables : la copie est celle du dashboard produit")
+    if args.depuis is not None and (args.reprendre is not None or args.generer is not None):
+        parser.error("--depuis ne mesure rien : il ne se combine ni a --reprendre ni a --generer")
+    if args.depuis is not None and args.sans_dashboard and args.livrables is None:
+        parser.error("--depuis sans dashboard ni --livrables ne produirait rien")
     if args.python is not None:
         # TF-2173 — résolu ICI et posé dans l environnement : `charger_env` ne surcharge jamais
         # une variable déjà posée, donc `--python` prime sur les deux fichiers du projet. Un nom nu
@@ -475,6 +496,9 @@ def main(argv: list[str] | None = None) -> int:
             "l'est pas.",
             file=sys.stderr,
         )
+
+    if args.depuis is not None:
+        return _deriver_depuis(args)
 
     try:
         # Chemin ABSOLU : un adaptateur qui lance un sous-processus avec un `cwd` différent ne
@@ -574,64 +598,128 @@ def main(argv: list[str] | None = None) -> int:
     texte = json.dumps(rap, ensure_ascii=False, indent=2) if args.json else _resume(rap)
     _publier(texte, args.sortie)
 
-    if args.livrables is not None:
-        # Mandat 4 : le point d application est ICI, apres la fusion de `--reprendre` comme
-        # apres un audit complet. Les livrables suivent donc TOUJOURS le rapport publie — une
-        # reprise qui laisserait un dashboard perime serait pire qu aucun dashboard : on y
-        # lirait des chiffres d avant en croyant lire ceux d apres.
-        from forge_tests.livrables import DepotInterdit, produire, resume
-
-        precedent = None
-        if args.precedent:
-            from forge_tests.reprise import charger as charger_rapport
-
-            charges = [charger_rapport(p) for p in args.precedent]
-            # TF-0159 : un seul --precedent garde le contrat historique (dict) ; plusieurs
-            # donnent la tendance multi-runs (liste, du plus ancien au plus recent).
-            precedent = charges[0] if len(charges) == 1 else charges
-        try:
-            chemins = produire(
-                rap,
-                args.cible.resolve(),
-                args.livrables.resolve(),
-                precedent=precedent,
-                rapport_nom=(args.sortie.name if args.sortie else None),
-            )
-        except DepotInterdit as refus:
-            # Le motif DOIT se lire en queue de sortie. Il y était déjà écrit, et pourtant
-            # illisible : stdout est bufferisé, stderr ne l est pas, si bien que le rapport se
-            # vidait APRÈS le message. Constaté le 15/08 sur BdL — le motif tombait ligne 24
-            # d une sortie de 69, l opérateur qui lit la fin ne voyait qu un exit 2 muet, et
-            # deux exécutions ont été perdues avant le diagnostic. Le `flush` remet l ordre.
-            sys.stdout.flush()
-            print(
-                f"\nG-1 : livrables HORS projet requis — chemin reçu : {args.livrables}\n"
-                f"{refus}\n"
-                "le rapport, lui, est publie : la mesure n est pas perdue",
-                file=sys.stderr,
-            )
-            return SORTIE_REFUS_G1
-        except Exception as erreur:  # noqa: BLE001 — l echec se DECLARE, le rapport reste publie
-            # Même `flush` et pour la même raison : un motif de panne noyé au milieu de la
-            # sortie n est pas un motif publié.
-            sys.stdout.flush()
-            print(
-                f"livrables NON PRODUITS — {type(erreur).__name__}: {erreur}\n"
-                "le rapport, lui, est publie : la mesure n est pas perdue",
-                file=sys.stderr,
-            )
-            return SORTIE_ERREUR
-        # Sur stderr : `--livrables --json` doit laisser un stdout JSON PUR.
-        print(resume(chemins), file=sys.stderr)
-        if args.copie_output:
-            from forge_tests.livrables import copier_en_output
-
-            copie = copier_en_output(chemins["dashboard"], args.cible.resolve())
-            print(f"copie datee du dashboard (ETAPE-MEP § 4) -> {copie}", file=sys.stderr)
+    code_livrables = _produire_livrables(
+        args, rap, rapport_nom=(args.sortie.name if args.sortie else None)
+    )
+    if code_livrables is not None:
+        return code_livrables
 
     if rap["verdict"] == "PARTIEL":
         return SORTIE_PARTIEL
     return SORTIE_FAIL if rap["verdict"] == "FAIL" else SORTIE_OK
+
+
+def _jour_du_rapport(rapport: dict, chemin: Path):
+    """Jour de la MESURE : `genere_le` du rapport, sinon la date de son fichier (TF-2926).
+
+    Un dashboard dérivé le 30/11 d un audit du 13/11 porte le 13/11 : daté du jour de sa
+    production, il ferait lire une mesure ancienne comme fraîche.
+    """
+    brut = str(rapport.get("genere_le") or "")
+    try:
+        return _dt.date.fromisoformat(brut[:10])
+    except ValueError:
+        return _dt.date.fromtimestamp(chemin.stat().st_mtime)
+
+
+def _deriver_depuis(args: argparse.Namespace) -> int:
+    """TF-2926 — `--depuis` : dériver le dashboard d un rapport déjà publié, sans rien mesurer."""
+    from forge_tests.reprise import charger
+
+    try:
+        rap = charger(args.depuis)
+    except Exception as erreur:  # noqa: BLE001 — un rapport illisible se DÉCLARE, code 2
+        print(f"--depuis {args.depuis} : rapport illisible — {erreur}", file=sys.stderr)
+        return SORTIE_ERREUR
+    if rap.get("verdict") not in ("PASS", "PARTIEL", "FAIL"):
+        print(
+            f"--depuis {args.depuis} : verdict « {rap.get('verdict')} », pas un rapport de "
+            "mesure — rien n est derive",
+            file=sys.stderr,
+        )
+        return SORTIE_ERREUR
+    code = _produire_livrables(
+        args, rap, rapport_nom=args.depuis.name, jour=_jour_du_rapport(rap, args.depuis),
+        explicite=True,
+    )
+    if code is not None:
+        return code
+    if rap["verdict"] == "PARTIEL":
+        return SORTIE_PARTIEL
+    return SORTIE_FAIL if rap["verdict"] == "FAIL" else SORTIE_OK
+
+
+def _produire_livrables(
+    args: argparse.Namespace,
+    rap: dict,
+    rapport_nom: str | None,
+    jour=None,
+    explicite: bool = False,
+) -> int | None:
+    """Livrables dérivés du rapport publié ; None quand tout va bien, sinon le code de sortie.
+
+    TF-2926 — le dashboard s écrit à CHAQUE audit dans `<cible>/output/`, avec ou sans
+    `--livrables` : un audit joué sans l option laissait le produit sans dashboard (constat du
+    30/11/2026 : 3 rapports chez un produit, aucun dashboard). Sans `--livrables` et hors
+    `--depuis`, un échec du dashboard se DÉCLARE sur stderr sans changer le code de sortie :
+    la mesure est le fait, le dashboard en est une vue, et un appelant qui lit le code de sortie
+    comme le verdict des tests ne doit pas lire une panne de rendu comme une panne de mesure.
+    """
+    if args.livrables is None and args.sans_dashboard:
+        return None
+    explicite = explicite or args.livrables is not None
+    # Mandat 4 : le point d application est ICI, apres la fusion de `--reprendre` comme
+    # apres un audit complet. Les livrables suivent donc TOUJOURS le rapport publie — une
+    # reprise qui laisserait un dashboard perime serait pire qu aucun dashboard : on y
+    # lirait des chiffres d avant en croyant lire ceux d apres.
+    from forge_tests.livrables import DepotInterdit, produire, resume
+
+    precedent = None
+    if args.precedent:
+        from forge_tests.reprise import charger as charger_rapport
+
+        charges = [charger_rapport(p) for p in args.precedent]
+        # TF-0159 : un seul --precedent garde le contrat historique (dict) ; plusieurs
+        # donnent la tendance multi-runs (liste, du plus ancien au plus recent).
+        precedent = charges[0] if len(charges) == 1 else charges
+    try:
+        chemins = produire(
+            rap,
+            args.cible.resolve(),
+            args.livrables.resolve() if args.livrables is not None else None,
+            precedent=precedent,
+            jour=jour,
+            rapport_nom=rapport_nom,
+            avec_dashboard=not args.sans_dashboard,
+        )
+    except DepotInterdit as refus:
+        # Le motif DOIT se lire en queue de sortie. Il y était déjà écrit, et pourtant
+        # illisible : stdout est bufferisé, stderr ne l est pas, si bien que le rapport se
+        # vidait APRÈS le message. Constaté le 15/08 sur BdL — le motif tombait ligne 24
+        # d une sortie de 69, l opérateur qui lit la fin ne voyait qu un exit 2 muet, et
+        # deux exécutions ont été perdues avant le diagnostic. Le `flush` remet l ordre.
+        sys.stdout.flush()
+        print(
+            f"\nG-1 : livrables HORS projet requis — chemin reçu : {args.livrables}\n"
+            f"{refus}\n"
+            "le rapport, lui, est publie : la mesure n est pas perdue",
+            file=sys.stderr,
+        )
+        return SORTIE_REFUS_G1
+    except Exception as erreur:  # noqa: BLE001 — l echec se DECLARE, le rapport reste publie
+        # Même `flush` et pour la même raison : un motif de panne noyé au milieu de la
+        # sortie n est pas un motif publié.
+        sys.stdout.flush()
+        print(
+            f"{'livrables NON PRODUITS' if explicite else 'dashboard NON PRODUIT'} — "
+            f"{type(erreur).__name__}: {erreur}\n"
+            "le rapport, lui, est publie : la mesure n est pas perdue",
+            file=sys.stderr,
+        )
+        return SORTIE_ERREUR if explicite else None
+    # Sur stderr : `--livrables --json` doit laisser un stdout JSON PUR.
+    print(resume(chemins), file=sys.stderr)
+    return None
 
 
 if __name__ == "__main__":

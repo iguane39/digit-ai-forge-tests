@@ -94,8 +94,11 @@ uv run python -m forge_tests <projet> --json   # rapport machine
 | `--sortie <fichier>` | persiste le rapport dans ce fichier, **à l'identique** de stdout (le dossier parent est créé au besoin) |
 | `--python <interpréteur>` | interpréteur qui lance la suite du projet (couverture, mutation) quand il n'a pas de `.venv` : un **outil autonome** rangé hors de `backend/` (TF-2173). Équivaut à `FORGE_TESTS_PYTHON` et prime sur sa valeur dans `.env.forge-tests` ou `audit.env`. Un chemin qui n'existe pas est refusé à l'entrée (code 2), jamais remplacé par un autre interpréteur |
 | `--reprendre <rapport.json>` | relit un rapport antérieur et **ne rejoue que ce qui n'était pas vert** ; le rapport produit fusionne l'ancien et le neuf avec la provenance de chaque élément — voir « Audit de qualification avec reprise » |
-| `--livrables <dossier>` | produit les **livrables dérivés** dans ce dossier de dépôt, **hors du projet audité** : deux cahiers de tests, un jeu de données synthétique, un dashboard HTML autonome. Régénérés à chaque audit, `--reprendre` compris. Messages sur stderr — voir « Cahiers de tests dérivés et dashboard d'exécution » |
-| `--copie-output` | avec `--livrables` : dépose aussi une copie du **dashboard daté** dans `<projet>/output/`, la pièce que `ETAPE-MEP.md` § 4 du pilot exige au dossier de MEP (TF-1808). Seul ce fichier entre dans le projet, sous `output/`, que l'audit exclut ; une copie existante de contenu différent est refusée, jamais écrasée |
+| *(sans option)* | **le dashboard HTML daté s'écrit dans `<projet>/output/`, à chaque audit** (TF-2926) : c'est la pièce que `ETAPE-MEP.md` § 4 du pilot exige au dossier de MEP. Seul ce fichier entre dans le projet, sous `output/`, que l'audit exclut de son périmètre. Un échec du dashboard se déclare sur stderr sans changer le code de sortie, qui reste celui de la mesure |
+| `--sans-dashboard` | n'écrit pas le dashboard dans le projet |
+| `--livrables <dossier>` | produit les **cahiers de tests** (fonctionnel, technique) et le **jeu de données synthétique** dans ce dossier de dépôt, **hors du projet audité** (G-1). Régénérés à chaque audit, `--reprendre` compris. Le dashboard, lui, reste chez le produit. Messages sur stderr — voir « Cahiers de tests dérivés et dashboard d'exécution » |
+| `--depuis <rapport.json>` | ne mesure rien : relit un rapport déjà publié et en dérive le dashboard (et les livrables si `--livrables` est donné), **daté du jour du rapport** (`genere_le`, sinon la date du fichier). Sert à produire le dashboard d'un audit joué sans lui (TF-2926) |
+| `--copie-output` | sans effet depuis TF-2926, gardé pour les commandes existantes : le dashboard est déjà dans `<projet>/output/` (TF-1808) |
 | `--precedent <rapport.json>` | rapport antérieur servant de **point de comparaison** : le dashboard affiche alors la tendance de chaque compteur, et le rapport **date la nouveauté** de chaque constat (voir ci-dessous). Sans lui, l'onglet Synthèse le déclare, et la section `nouveaute` du rapport dit « non mesurée » |
 
 ### Nouveauté d'un constat : la règle ou le code (TF-2862)
@@ -184,17 +187,20 @@ jq '.actions[] | select(.categorie=="manuelle_utilisateur")' rapport.json
 
 ## Cahiers de tests dérivés et dashboard d'exécution
 
-`--livrables <dossier>` produit quatre fichiers datés, nommés à la convention Digit-AI
-(`<Produit> - <Nature> - AAAAMMJJ<i>.<ext>`), dans un **dossier de dépôt extérieur au projet
-audité**. Le garde-fou G-1 n'est pas une convention de nommage : le chemin est résolu, et
-s'il tombe sous la racine auditée la production est **refusée avant d'écrire quoi que ce soit**.
+Un audit produit quatre fichiers datés, nommés à la convention Digit-AI
+(`<Produit> - <Nature> - AAAAMMJJ<i>.<ext>`). Le **dashboard** s'écrit **chez le produit**, dans
+`<projet>/output/`, à chaque audit (TF-2926, consigne du porteur du 30/11/2026 : « il devrait
+être dans le dossier de chaque projet, pas dans le dossier de la forge »). Les **cahiers** et le
+**jeu de données** s'écrivent dans le dossier `--livrables`, **extérieur au projet audité**. Le
+garde-fou G-1 n'est pas une convention de nommage : le chemin est résolu, et s'il tombe sous la
+racine auditée la production est **refusée avant d'écrire quoi que ce soit**.
 
-| Livrable | Contenu |
-|---|---|
-| `… - Cahier de tests fonctionnels - …md` | chapitré par écran/parcours, sous-chapitré par état (nominal, vide, erreur, chargement). Chaque cas : préconditions, jeu de données associé, exigence(s) rattachée(s), étapes, résultat attendu |
-| `… - Cahier de tests techniques - …md` | chapitré par pan puis module / table / fichier / job |
-| `… - Jeu de donnees de tests - …json` | valeurs **synthétiques uniquement**, vérifiées avant écriture |
-| `… - Dashboard tests - …html` | page autonome à six onglets, dérivée du **seul** rapport JSON |
+| Livrable | Où | Contenu |
+|---|---|---|
+| `… - Cahier de tests fonctionnels - …md` | `--livrables` | chapitré par écran/parcours, sous-chapitré par état (nominal, vide, erreur, chargement). Chaque cas : préconditions, jeu de données associé, exigence(s) rattachée(s), étapes, résultat attendu |
+| `… - Cahier de tests techniques - …md` | `--livrables` | chapitré par pan puis module / table / fichier / job |
+| `… - Jeu de donnees de tests - …json` | `--livrables` | valeurs **synthétiques uniquement**, vérifiées avant écriture |
+| `… - Dashboard tests - …html` | `<projet>/output/` | page autonome à six onglets, dérivée du **seul** rapport JSON |
 
 ### Un cas dérivé n'est pas un livrable — trois états, solde attendu zéro (R-40)
 

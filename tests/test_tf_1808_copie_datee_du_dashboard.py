@@ -2,11 +2,12 @@
 
 Fait remonté par Produit-83 (lot 20261015b, RE-9, ledger seq 160) : le dossier de MEP demande
 « le dashboard de tests (copie datée dans `output\\`) », et forge-tests ne la produisait pas.
-`--livrables` écrit un dashboard daté, mais HORS du projet (G-1) : le produit devait le
+`--livrables` écrivait un dashboard daté, mais HORS du projet (G-1) : le produit devait le
 recopier à la main.
 
-Le geste outillé : `--copie-output`, avec `--livrables`, dépose une copie du dashboard daté dans
-`<projet>/output/`, sous son nom daté. Seul ce fichier entre dans le projet, et seulement dans
+Le geste outillé fut `--copie-output`. Depuis TF-2926 (30/11/2026), le dashboard s écrit
+directement dans `<projet>/output/`, sous son nom daté, et `--copie-output` reste accepté sans
+effet pour les commandes existantes. Seul ce fichier entre dans le projet, et seulement dans
 `output/`, que l audit exclut de son périmètre : la forge ne s y audite jamais elle-même. Les
 cahiers et le jeu de données restent hors du projet.
 """
@@ -49,7 +50,7 @@ def projet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return cible
 
 
-def test_copie_output_depose_le_dashboard_date_dans_output(
+def test_copie_output_reste_acceptee_et_le_dashboard_est_dans_output(
     projet: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     depot = tmp_path / "depot"
@@ -58,26 +59,16 @@ def test_copie_output_depose_le_dashboard_date_dans_output(
     assert code == cli.SORTIE_OK, err
     copies = sorted((projet / "output").glob("Produit-99 - Dashboard tests - *.html"))
     assert len(copies) == 1
-    originaux = sorted(depot.glob("Produit-99 - Dashboard tests - *.html"))
-    assert copies[0].name == originaux[0].name
-    assert copies[0].read_bytes() == originaux[0].read_bytes()
-    assert "copie datee" in err
+    # Le dashboard n est plus dans le dossier de la forge (TF-2926).
+    assert not list(depot.glob("*Dashboard tests*"))
     # Rien d autre n entre dans le projet : ni cahier, ni jeu de données.
     assert sorted(p.name for p in (projet / "output").iterdir()) == [copies[0].name]
 
 
-def test_sans_l_option_rien_n_est_ecrit_dans_le_projet(
-    projet: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    code = cli.main([str(projet), "--json", "--livrables", str(tmp_path / "depot")])
-    capsys.readouterr()
-    assert code == cli.SORTIE_OK
-    assert not (projet / "output").exists()
-
-
-def test_copie_output_sans_livrables_est_refusee(
+def test_copie_output_sans_livrables_n_est_plus_refusee(
     projet: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    with pytest.raises(SystemExit):
-        cli.main([str(projet), "--json", "--copie-output"])
-    assert "--livrables" in capsys.readouterr().err
+    code = cli.main([str(projet), "--json", "--copie-output"])
+    capsys.readouterr()
+    assert code == cli.SORTIE_OK
+    assert len(list((projet / "output").glob("Produit-99 - Dashboard tests - *.html"))) == 1
