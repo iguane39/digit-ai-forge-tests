@@ -156,7 +156,11 @@ def produire(
 
     # 1. Jeu de données — vérifié synthétique AVANT écriture, jamais après.
     jeu = _jeux.construire(chapitres_bruts, produit)
-    _jeux.verifier(jeu, cible)
+    if dossier is not None:
+        # Le contrôle garde l ÉCRITURE du jeu. Sans --livrables le jeu n est pas écrit : le
+        # dashboard n en montre que les identifiants, et il passe son propre garde-fou des
+        # secrets avant d être écrit (TF-2926 : 4 produits sur 20 restaient sans dashboard).
+        _jeux.verifier(jeu, cible)
     texte_jeu = json.dumps(jeu, ensure_ascii=False, indent=2) + "\n"
     chemin_jeu = None
     if dossier is not None:

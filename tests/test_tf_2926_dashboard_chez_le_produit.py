@@ -132,6 +132,30 @@ def test_depuis_derive_le_dashboard_date_du_jour_du_rapport_sans_mesurer(
     assert noms == ["Produit-99 - Dashboard tests - 20261113a.html"]
 
 
+def test_le_controle_du_jeu_ne_bloque_que_l_ecriture_du_jeu(
+    projet: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Sans --livrables le jeu n est pas écrit : son contrôle ne prive plus le produit de son
+    dashboard (constat du 30/11/2026 : 4 produits sur 20 bloqués). Avec --livrables, le refus
+    reste entier."""
+    from forge_tests.livrables import jeux
+
+    def refus(*_a, **_k):
+        raise jeux.DonneeNonSynthetique(".jeux[0].cle : valeur de configuration")
+
+    monkeypatch.setattr(jeux, "verifier", refus)
+    code = cli.main([str(projet), "--json"])
+    err = capsys.readouterr().err
+    assert code == cli.SORTIE_OK, err
+    assert len(_dashboards(projet / "output")) == 1
+
+    code = cli.main([str(projet), "--json", "--livrables", str(tmp_path / "depot")])
+    err = capsys.readouterr().err
+    assert code == cli.SORTIE_ERREUR
+    assert "DonneeNonSynthetique" in err
+
+
 def test_depuis_refuse_un_rapport_de_refus(
     projet: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
