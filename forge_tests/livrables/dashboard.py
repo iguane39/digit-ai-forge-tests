@@ -107,7 +107,7 @@ NON_JUGE = [
     "sont les memes elements qui ont bouge",
     "dashboard : le detail d un cas est la derivation des cahiers (memes references stables) — "
     "sa pertinence pedagogique est celle du cahier, la page ne l ameliore pas",
-    "dashboard : un constat DECLARE par le projet (RT-18) sort du compteur « Constats d echec » "
+    "dashboard : un constat DECLARE par le projet sort du compteur « Constats d echec » "
     "et reste integralement affiche, avec son motif type et sa contre-preuve — la page rend la "
     "declaration, elle ne la valide pas",
     "dashboard : une figure n existe que si la donnee existe — une figure ABSENTE signale une "

@@ -135,7 +135,14 @@ def test_la_premisse_la_mesure_en_boucle_est_fautive_a_toute_phase(page, serveur
     (dossier / "page.html").write_text(PAGE_BOUCLE_CONFORME_AU_REPOS, encoding="utf-8")
     page.goto(f"{base}/page.html", wait_until="networkidle")
     brut = page.evaluate(contraste._mesure_js())
-    assert [e["what"] for e in brut["v2_contrast"]] == ["p#mot « projet »"]
+    # TF-2048 : depuis TF-2700, le socle range lui-même la lecture en boucle sous `unmeasured`
+    # (« animation en boucle ») ; avant, sous `v2_contrast`. La prémisse tient dans les deux cas :
+    # la lecture vive voit un écart que la page au repos n'a pas.
+    vus = [e["what"] for e in brut["v2_contrast"]] + [
+        e["what"] for e in brut.get("unmeasured", [])
+        if "animation en boucle" in str(e.get("detail", ""))
+    ]
+    assert vus == ["p#mot « projet »"]
 
 
 def test_le_pan_juge_la_page_figee_et_nomme_ce_que_la_boucle_a_montre(
@@ -148,7 +155,9 @@ def test_le_pan_juge_la_page_figee_et_nomme_ce_que_la_boucle_a_montre(
     lignes = [ligne for ligne in sortie.non_juge if "lu pendant la boucle" in ligne]
     assert len(lignes) == 1
     assert "[/]" in lignes[0] and "projet" in lignes[0] and "SANS FIN" in lignes[0]
-    assert "ratio 1." in lignes[0]  # le chiffre lu en boucle reste visible, rien n'est tu
+    # Le chiffre lu en boucle reste visible, rien n'est tu (le socle écrit « ratio » ou, depuis
+    # TF-2700, « contraste » devant le chiffre).
+    assert "ratio 1." in lignes[0] or "contraste 1." in lignes[0]
 
 
 def test_contre_epreuve_un_repos_fautif_reste_bloquant_meme_sous_animation(

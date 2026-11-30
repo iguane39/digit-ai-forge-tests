@@ -1224,7 +1224,7 @@
     {
       "id": "dashboard-005",
       "domaine": "dashboard",
-      "enonce": "dashboard : un constat DECLARE par le projet (RT-18) sort du compteur « Constats d echec » et reste integralement affiche, avec son motif type et sa contre-preuve — la page rend la declaration, elle ne la valide pas",
+      "enonce": "dashboard : un constat DECLARE par le projet sort du compteur « Constats d echec » et reste integralement affiche, avec son motif type et sa contre-preuve — la page rend la declaration, elle ne la valide pas",
       "statut": "todo"
     },
     {

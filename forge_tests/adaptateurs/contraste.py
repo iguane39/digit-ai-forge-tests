@@ -99,6 +99,18 @@ def reconcilier_mouvement(en_boucle: Any, figee: Any) -> Any:
     vus_en_boucle = [
         e for e in en_boucle.get("v2_contrast", []) if str(e.get("what", "element")) not in au_repos
     ]
+    # TF-2048 : depuis TF-2700, le socle range LUI-MÊME un écart lu pendant une animation en
+    # boucle sous `unmeasured`, plus sous `v2_contrast`. Sans cette lecture, l'écart vu en boucle
+    # n'était plus nommé du tout : le verdict restait juste, le non-jugé se taisait.
+    non_mesures_au_repos = {
+        str(e.get("what", "element")) for e in figee.get("unmeasured", [])
+    } | au_repos
+    vus_en_boucle += [
+        e
+        for e in en_boucle.get("unmeasured", [])
+        if "animation en boucle" in str(e.get("detail", ""))
+        and str(e.get("what", "element")) not in non_mesures_au_repos
+    ]
     return {**figee, _CLE_EN_MOUVEMENT: vus_en_boucle}
 
 
