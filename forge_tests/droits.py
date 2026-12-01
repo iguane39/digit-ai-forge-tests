@@ -250,6 +250,20 @@ _COEXISTENCE = re.compile(
 CODES_DE_REFUS = frozenset({401, 403, 404})
 
 
+def est_cas_positif(code: int, methode: str = "") -> bool:
+    """Le code d'un profil AUTORISÉ : 2xx, 303, et 302 après un POST (TF-2976).
+
+    Un serveur rendu répond à un POST réussi par une redirection vers la page de résultat : la
+    matrice qui déclare 303 pour le profil autorisé (le 30/11/2026, 3 faux « garde sans cas
+    positif ») dit bien « passe ». Le 302 n'est compté qu'après un POST : sur un GET il dit
+    souvent « va te connecter », il ne prouve pas que le profil passe. Tout autre 3xx (301, 307,
+    308…) n'est pas compté, et le message du constat le dit.
+    """
+    if 200 <= code < 300 or code == 303:
+        return True
+    return code == 302 and methode.strip().upper() == "POST"
+
+
 def gardes_sans_contre_epreuve(matrice: dict) -> list[Finding]:
     """Une garde se prouve des DEUX côtés : un profil qui passe, un profil qui est refusé.
 
@@ -267,7 +281,8 @@ def gardes_sans_contre_epreuve(matrice: dict) -> list[Finding]:
         codes = [c for c in (action.get("attendu") or {}).values() if isinstance(c, int)]
         if not codes:
             continue
-        passent = [c for c in codes if 200 <= c < 300]
+        methode = str(action.get("methode") or "")
+        passent = [c for c in codes if est_cas_positif(c, methode)]
         refus = [c for c in codes if c in CODES_DE_REFUS]
         if passent and not refus:
             identifiant = f"qualif:matrice-droits:garde-sans-contre-epreuve:{nom}"
@@ -296,7 +311,8 @@ def gardes_sans_contre_epreuve(matrice: dict) -> list[Finding]:
                     localisation=FICHIER,
                     message=(
                         f"l'action « {nom} » n'affirme que des REFUS : aucun profil n'y est "
-                        "autorisé (2xx). Une garde qui refuse tout le monde a le même test vert "
+                        "autorisé (2xx, 303, ou 302 après un POST ; un autre 3xx n'est pas "
+                        "compté). Une garde qui refuse tout le monde a le même test vert "
                         "qu'une garde juste : ajouter la cellule du profil qui doit passer"
                     ),
                     risque=coter(PAN, identifiant, FICHIER),

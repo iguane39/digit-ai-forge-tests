@@ -92,3 +92,47 @@ def test_remede_joue_ajouter_la_cellule_refusee_fait_passer() -> None:
 def test_une_action_sans_aucun_code_n_est_pas_accusee() -> None:
     """Rien n'est affirmé : c'est la grille (cellules absentes du contrat) qui le dit déjà."""
     assert _ids(_matrice({})) == []
+
+
+# --- TF-2976 : une redirection après POST est un cas positif ---------------------------------
+# Fait remonté (30/11/2026) : une matrice qui déclare 303 pour le profil autorisé (POST puis
+# redirection vers la page de résultat) levait 3 faux « garde sans cas positif », parce que seul
+# 200 <= code < 300 comptait. La redirection après POST est la réponse NORMALE d'une action qui
+# réussit côté serveur rendu.
+def test_rouge_un_303_pour_le_profil_autorise_est_un_cas_positif() -> None:
+    """ROUGE avant TF-2976 : 303 + refus rendait « garde-sans-cas-positif »."""
+    assert _ids(_matrice({"approbateur": 303, "operateur": 403, "anonyme": 401})) == []
+
+
+def test_un_302_apres_un_post_est_un_cas_positif() -> None:
+    assert _ids(_matrice({"approbateur": 302, "operateur": 403})) == []
+
+
+def test_un_302_apres_un_get_n_est_pas_un_cas_positif() -> None:
+    """Un 302 sur un GET dit souvent « va te connecter » : il ne prouve pas que le profil passe."""
+    ouverte_en_lecture = _matrice({"approbateur": 302, "operateur": 403}, methode="GET")
+    assert _ids(ouverte_en_lecture) == [
+        "qualif:matrice-droits:garde-sans-cas-positif:decider"
+    ]
+
+
+def test_un_autre_3xx_n_est_pas_compte_et_le_message_le_dit() -> None:
+    """307 et 301 ne sont pas des cas positifs ; le message nomme la règle pour que le lecteur
+    ne cherche pas une cellule 2xx là où il a écrit un 3xx."""
+    matrice = _matrice({"approbateur": 307, "operateur": 403})
+    constats = droits.gardes_sans_contre_epreuve(matrice)
+    assert [c.id for c in constats] == ["qualif:matrice-droits:garde-sans-cas-positif:decider"]
+    assert "303" in constats[0].message
+    assert "autre 3xx" in constats[0].message
+    assert _ids(_matrice({"approbateur": 301, "operateur": 403})) != []
+
+
+def test_la_methode_post_se_lit_sans_casse() -> None:
+    assert _ids(_matrice({"approbateur": 302, "operateur": 403}, methode="post")) == []
+
+
+def test_un_303_sans_refus_reste_une_garde_sans_contre_epreuve() -> None:
+    """Le correctif élargit « positif », il ne touche pas à la contre-épreuve."""
+    assert _ids(_matrice({"approbateur": 303, "operateur": 303})) == [
+        "qualif:matrice-droits:garde-sans-contre-epreuve:decider"
+    ]
