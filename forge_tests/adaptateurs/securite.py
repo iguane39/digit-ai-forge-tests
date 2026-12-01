@@ -851,9 +851,14 @@ def analyser(cible: Path) -> SortieAdaptateur:
             joues.append(nom)
             # Les limites de l oracle delegue deviennent de la dette DECLAREE du framework.
             non_juge.extend(f"securite/{nom} : {ligne}" for ligne in rapport.get("non_juge", []))
-            if rapport.get("verdict") != "FAIL":
-                continue
-            echec = True
+            # TF-2969 (RU-34) : les constats se lisent QUEL QUE SOIT le verdict. oracle-sast rend
+            # PASS quand il n a que des avertissements (16 `innerHTML` sur un app.js, 01/12/2026) :
+            # sauter la boucle sur PASS les jetait sans trace, et ils ne sortaient qu au passage
+            # ou un bloquant voisin faisait rendre FAIL. Le verdict de l oracle ne decide plus que
+            # de l echec du pan : un constat d un oracle qui rend PASS est `signale`.
+            oracle_en_echec = rapport.get("verdict") == "FAIL"
+            if oracle_en_echec:
+                echec = True
             for brut in rapport.get("findings", []):
                 if brut.get("sev") == "info":
                     continue
@@ -900,7 +905,8 @@ def analyser(cible: Path) -> SortieAdaptateur:
                             if convertit else ""
                         ),
                         severite=(
-                            "bloquant" if brut.get("sev") == "bloquant" and not convertit
+                            "bloquant"
+                            if oracle_en_echec and brut.get("sev") == "bloquant" and not convertit
                             else "signale"
                         ),
                         risque=coter(PAN, identifiant, str(application)),
