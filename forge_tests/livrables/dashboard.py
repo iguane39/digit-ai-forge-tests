@@ -209,6 +209,28 @@ def _texte_libre(valeur: object) -> str:
     return f"<span data-litteral-ok>{_e(valeur)}</span>"
 
 
+def _faits_du_motif(motif: object) -> list[str]:
+    """Les faits d un motif de pan non mesuré : ses segments séparés par « ; » (TF-2967)."""
+    brut = str(motif if motif is not None else "")
+    return [fait.strip() for fait in brut.split(";") if fait.strip()]
+
+
+def _motif_en_liste(motif: object) -> str:
+    """Le motif d un pan NON MESURÉ, en liste à puces quand il énumère plusieurs faits (TF-2967).
+
+    Le fait payé (dashboards produit du 30/11/2026) : un motif de délai dépassé ou de préalable
+    absent enchaîne des faits « clé — valeur » par des points-virgules, et `check_html.py` (L12,
+    énumération de données en prose) rendait FAIL sur la cellule, alors que le contrôle
+    pré-génération §2 bis, qui ne regarde que la présence des marqueurs, rendait PASS. Une
+    énumération se lit en liste : une puce par fait (E-11), le texte intégral, rien de résumé.
+    Un motif d un seul fait reste en ligne : ce n est pas une énumération.
+    """
+    faits = _faits_du_motif(motif)
+    if len(faits) < 2:
+        return _e(motif)
+    return '<ul class="motifs">' + "".join(f"<li>{_e(fait)}</li>" for fait in faits) + "</ul>"
+
+
 # Tokens SOMBRES, une seule définition — servie deux fois : au choix explicite du lecteur
 # (`data-theme="dark"`) et au forçage inverse de l impression (jamais de papier sombre).
 _TOKENS_SOMBRES = """
@@ -449,6 +471,8 @@ _STYLE = f"""
     .actions-vous .a-pourquoi, .actions-vous .a-obtenu {{ color:var(--muted);
       font-size:.92em; }}
     .discret {{ color:var(--muted); font-size:.86rem; }}
+    .motifs {{ margin:4px 0; padding-left:1.2em; }}
+    .motifs li {{ margin:0 0 4px; }}
     /* --- Restitution lisible (TF-0235, famille « suivi ») ---------------------------------
        Composants du référentiel, habillés sur les tokens DÉJÀ posés : pas une couleur de plus,
        pas une police de plus. Le verdict conclut, le KPI porte sa lecture, la figure pose sa
@@ -1524,15 +1548,23 @@ def _synthese_par_pan(chapitres: list[dict], identifiant: str = "table-par-pan")
             f"{_e(chapitre['code'])} — {_e(chapitre['titre'])}</button>"
         )
         if total == 0:
-            motifs = [
-                f"{_e(m.get('pan'))} : {_e(m.get('motif'))}"
-                for m in (chapitre.get("pans_non_couverts") or [])
-            ]
+            sans_mesure = chapitre.get("pans_non_couverts") or []
+            motifs = [f"{_e(m.get('pan'))} : {_e(m.get('motif'))}" for m in sans_mesure]
             lecture = (
                 "non testé — " + " · ".join(motifs)
                 if motifs
                 else "non testé — aucun élément inventorié pour ce chapitre"
             )
+            cellule_lecture = f'<span class="discret">{lecture}</span>'
+            if any(len(_faits_du_motif(m.get("motif"))) > 1 for m in sans_mesure):
+                # TF-2967 : un motif qui énumère des faits se lit en liste, un pan par puce.
+                puces = "".join(
+                    f"<li>{_e(m.get('pan'))} : {_motif_en_liste(m.get('motif'))}</li>"
+                    for m in sans_mesure
+                )
+                cellule_lecture = (
+                    f'<div class="discret">non testé<ul class="motifs">{puces}</ul></div>'
+                )
             lignes.append(
                 [
                     lien,
@@ -1540,7 +1572,7 @@ def _synthese_par_pan(chapitres: list[dict], identifiant: str = "table-par-pan")
                     "0", "—", "—", "—", "—",
                     '<span class="badge b-part" title="aucun élément inventorié : rien n a pu '
                     'être mesuré sur ce pan — la lecture donne le motif">non testé</span>',
-                    f'<span class="discret">{lecture}</span>',
+                    cellule_lecture,
                 ]
             )
             continue
@@ -2118,14 +2150,28 @@ def _panneau_chapitres(
         morceaux.append(_kpis_chapitre(chapitre))
         morceaux.append(outillage_chapitre)
         for manquant in chapitre.get("pans_non_couverts") or []:
-            morceaux.append(
-                '<p><span class="badge b-part" title="aucun banc d essai n existe pour ce pan '
+            badge_manquant = (
+                '<span class="badge b-part" title="aucun banc d essai n existe pour ce pan '
                 'dans cet environnement — le motif suit, le chemin de couverture aussi">'
                 "pan non couvert</span> "
-                f"<strong>{_e(manquant.get('pan'))}</strong> — {_e(manquant.get('motif'))}<br>"
+            )
+            pour_couvrir = (
                 '<span class="note" aria-describedby="note-pour-couvrir" title="le geste qui '
                 'rendrait ce pan mesurable au prochain audit">'
-                f'Pour couvrir : {_e(manquant.get("pour_couvrir"))}</span></p>'
+                f'Pour couvrir : {_e(manquant.get("pour_couvrir"))}</span>'
+            )
+            if len(_faits_du_motif(manquant.get("motif"))) > 1:
+                # TF-2967 : le motif énumère des faits, il se lit en liste (un `<ul>` n est pas
+                # un contenu de `<p>`).
+                morceaux.append(
+                    f"<div>{badge_manquant}<strong>{_e(manquant.get('pan'))}</strong> :"
+                    f"{_motif_en_liste(manquant.get('motif'))}{pour_couvrir}</div>"
+                )
+                continue
+            morceaux.append(
+                f"<p>{badge_manquant}"
+                f"<strong>{_e(manquant.get('pan'))}</strong> — {_e(manquant.get('motif'))}<br>"
+                f"{pour_couvrir}</p>"
             )
         if chapitre["grise"]:
             morceaux.append(
@@ -2315,11 +2361,14 @@ def _section_declarations(rapport: dict, valeurs: dict[str, int]) -> str:
 def _action_structuree(quoi: str, pourquoi: str, obtenu: str, badge: str = "") -> str:
     """Une action lisible (retour humain du 14/08) : QUOI faire, POURQUOI, ce qu'on OBTIENT.
     Trois lignes nommées — jamais une phrase-fleuve où tout se mélange."""
+    # TF-2967 : un « pourquoi » qui porte une liste (`<ul>`) est un bloc, pas un `<span>` — la
+    # feuille de style le rend déjà en bloc (`display:block`), le balisage le dit enfin.
+    balise = "div" if "<ul" in pourquoi else "span"
     return (
         "<li>" + badge
         + f'<span class="a-quoi" data-litteral-ok><strong>Quoi :</strong> {quoi}</span>'
-        + f'<span class="a-pourquoi" data-litteral-ok><strong>Pourquoi :</strong> '
-        f"{pourquoi}</span>"
+        + f'<{balise} class="a-pourquoi" data-litteral-ok><strong>Pourquoi :</strong> '
+        f"{pourquoi}</{balise}>"
         + f'<span class="a-obtenu" data-litteral-ok><strong>Vous obtiendrez :</strong> '
         f"{obtenu}</span></li>"
     )
@@ -2422,8 +2471,12 @@ def _synthese_actions(rapport: dict, valeurs: dict[str, int]) -> str:
             elements.append(
                 _action_structuree(
                     _e(entree.get("pour_couvrir") or "chemin de couverture non déclaré"),
-                    f"le pan « {_e(entree.get('pan'))} » est entièrement NON MESURÉ — "
-                    f"{_e(entree.get('motif') or 'sans motif')}",
+                    f"le pan « {_e(entree.get('pan'))} » est entièrement NON MESURÉ"
+                    + (
+                        f" :{_motif_en_liste(entree.get('motif'))}"
+                        if len(_faits_du_motif(entree.get("motif"))) > 1
+                        else f" — {_e(entree.get('motif') or 'sans motif')}"
+                    ),
                     "le pan mesuré au prochain audit, avec ses éléments dans les chapitres",
                 )
             )
@@ -2822,7 +2875,7 @@ def construire(
         _tableau(
             ["pan", "motif", "pour couvrir"],
             [
-                [_e(p.get("pan")), _e(p.get("motif")), _e(p.get("pour_couvrir"))]
+                [_e(p.get("pan")), _motif_en_liste(p.get("motif")), _e(p.get("pour_couvrir"))]
                 for p in (rapport.get("pans_non_couverts") or [])
                 if isinstance(p, dict)
             ],
