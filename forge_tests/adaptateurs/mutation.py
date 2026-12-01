@@ -28,10 +28,14 @@ from __future__ import annotations
 import ast
 import contextlib
 import fnmatch
+import hashlib
 import json
+import math
 import os
 import shutil
+import signal
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -48,11 +52,12 @@ from forge_tests.disposition import (
 )
 from forge_tests.execution import (
     PREALABLE_ABSENT,
+    delai_backend,
     motif_indisponibilite,
     python_designe,
     resume_fichiers,
 )
-from forge_tests.noyau import Finding, SortieAdaptateur
+from forge_tests.noyau import DELAI_DEPASSE, Finding, SortieAdaptateur
 from forge_tests.risque import coter
 
 NOM, PAN = "mutation-python", "back"
@@ -356,12 +361,23 @@ def restaurer(octets: dict[Path, bytes]) -> list[Path]:
 VERROU_MUTATION = ".forge-tests-mutation-en-cours"
 
 
-def _poser_verrou_mutation(racine: Path, fichiers: list[Path]) -> Path | None:
+def _empreinte_octets(contenu: bytes) -> str:
+    return hashlib.sha256(contenu).hexdigest()
+
+
+def _poser_verrou_mutation(
+    racine: Path, fichiers: list[Path], octets: dict[Path, bytes] | None = None
+) -> Path | None:
     """Pose a `racine` le verrou de la fenetre de mutation, ou None s il n a pas pu l etre.
 
     Un verrou qu on ne peut pas poser ne fait pas tomber l audit : il est declare absent (None),
     et la fenetre reste muette plutot que bloquante. La charge NOMME les fichiers en cours de
     mutation et PORTE l avertissement « ne pas commiter », pour un hook qui la lit.
+
+    TF-2972 — `octets` (le contenu EXACT des fichiers avant toute mutation) donne l EMPREINTE de
+    chaque original : une campagne coupee de l exterieur (arret dur, aucun `finally` ne s execute)
+    laisse le verrou ET une source mutee ; la campagne suivante compare l etat des fichiers a ces
+    empreintes pour DIRE l arbre mute, au lieu de prendre le mutant pour l original.
     """
     chemin = racine / VERROU_MUTATION
     try:
@@ -369,6 +385,11 @@ def _poser_verrou_mutation(racine: Path, fichiers: list[Path]) -> Path | None:
             "pid": os.getpid(),
             "depuis": datetime.now(UTC).isoformat(timespec="seconds"),
             "fichiers": sorted(f.relative_to(racine).as_posix() for f in fichiers),
+            "empreintes": {
+                f.relative_to(racine).as_posix(): _empreinte_octets(octets[f])
+                for f in fichiers
+                if octets is not None and f in octets
+            },
             "message": "mutation forge-tests en cours — sources alterees par un mutant, "
             "ne pas commiter",
         }
@@ -383,6 +404,161 @@ def _retirer_verrou_mutation(verrou: Path | None) -> None:
     if verrou is not None:
         with contextlib.suppress(OSError):
             verrou.unlink()
+
+
+def _processus_vivant(pid: int) -> bool:
+    """Le processus `pid` tourne-t-il ? Jamais `os.kill(pid, 0)` : sous Windows, le signal 0 est
+    CTRL_C_EVENT et il serait envoye au processus (ou a son groupe), pas seulement sonde."""
+    if pid <= 0:
+        return False
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except OSError:
+            return True  # PermissionError : il existe, il n est simplement pas a nous
+        return True
+    import ctypes
+
+    noyau = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    PROCESS_QUERY_LIMITED_INFORMATION, STILL_ACTIVE = 0x1000, 259
+    poignee = noyau.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not poignee:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        if not noyau.GetExitCodeProcess(poignee, ctypes.byref(code)):
+            return True  # on ne sait pas : mieux vaut croire vivant que ecraser une campagne
+        return code.value == STILL_ACTIVE
+    finally:
+        noyau.CloseHandle(poignee)
+
+
+def verrou_precedent(racine: Path) -> dict | None:
+    """L etat d un verrou de mutation DEJA PRESENT a l ouverture d une campagne, ou None (TF-2972).
+
+    Le verrou est le marqueur de « campagne en cours ». Present a l ouverture, c est l un de trois
+    cas, et ils ne se confondent pas :
+      - `vivante` : le processus qui l a pose tourne encore — une autre campagne mute cet arbre ;
+      - `alteres` non vide : le processus est mort SANS avoir restaure (arret dur de l exterieur,
+        le 2026-11 : une campagne coupee apres 50 min a laisse `attendus.py` mute, et la
+        campagne suivante a rendu la suite rouge sans jouer un mutant) — ces fichiers different de
+        leur empreinte d origine ;
+      - `inconnu` : verrou sans empreintes (ecrit par une version anterieure) ou illisible — on ne
+        peut pas dire si l arbre est mute ; l etat se verifie au `git diff`.
+    Un verrou perime dont tous les fichiers portent leur empreinte d origine est un reste
+    inoffensif.
+    """
+    chemin = racine / VERROU_MUTATION
+    if not chemin.is_file():
+        return None
+    etat: dict = {
+        "chemin": chemin, "pid": None, "depuis": None, "vivante": False, "alteres": [],
+        "inconnu": False,
+    }
+    try:
+        charge = json.loads(chemin.read_text(encoding="utf-8"))
+        if not isinstance(charge, dict):
+            raise ValueError("verrou : objet attendu")
+    except (OSError, ValueError):
+        etat["inconnu"] = True
+        return etat
+    pid = charge.get("pid")
+    etat["pid"] = pid if isinstance(pid, int) else None
+    etat["depuis"] = charge.get("depuis")
+    etat["vivante"] = (
+        etat["pid"] is not None and etat["pid"] != os.getpid() and _processus_vivant(etat["pid"])
+    )
+    empreintes = charge.get("empreintes")
+    if not isinstance(empreintes, dict) or not empreintes:
+        etat["inconnu"] = True
+        etat["fichiers"] = [str(f) for f in charge.get("fichiers") or []]
+        return etat
+    for relatif, attendue in sorted(empreintes.items()):
+        try:
+            actuelle = _empreinte_octets((racine / relatif).read_bytes())
+        except OSError:
+            actuelle = None  # fichier disparu : il ne porte plus son original
+        if actuelle != attendue:
+            etat["alteres"].append(relatif)
+    return etat
+
+
+def motif_verrou_precedent(etat: dict) -> str:
+    """La phrase qui dit un verrou precedent : ce qu il est, et le geste qui le leve."""
+    depuis = f" depuis {etat['depuis']}" if etat.get("depuis") else ""
+    pid = f" (pid {etat['pid']})" if etat.get("pid") is not None else ""
+    if etat["vivante"]:
+        return (
+            f"campagne de mutation EN COURS{pid}{depuis} sur cet arbre : une seconde campagne ne "
+            "s ouvre pas en parallele — deux campagnes qui mutent le meme arbre figent un mutant "
+            f"dans le depot (TF-2091). Attendre sa fin ; si ce processus n est pas une campagne "
+            f"forge-tests, retirer `{VERROU_MUTATION}`"
+        )
+    if etat["alteres"]:
+        return (
+            f"ARBRE MUTE par une campagne non close{pid}{depuis} : {len(etat['alteres'])} "
+            f"fichier(s) different de leur original ({', '.join(etat['alteres'][:6])}"
+            f"{' …' if len(etat['alteres']) > 6 else ''}). Une campagne qui s ouvrirait ici "
+            "prendrait le mutant pour l original et le figerait. Restaurer ces fichiers "
+            f"(`git diff` pour confirmer, puis `git checkout -- <fichiers>`), retirer "
+            f"`{VERROU_MUTATION}`, puis rejouer"
+        )
+    if etat["inconnu"]:
+        return (
+            f"verrou de mutation{pid}{depuis} SANS empreintes lisibles : l etat de l arbre est "
+            "INCONNU (campagne coupee d une version anterieure, ou verrou illisible). Verifier "
+            f"`git diff` sur les sources, restaurer au besoin, retirer `{VERROU_MUTATION}`, puis "
+            "rejouer"
+        )
+    return (
+        f"verrou de mutation perime{pid}{depuis} retire : le processus n existe plus et tous les "
+        "fichiers portent leur empreinte d origine (arbre intact)"
+    )
+
+
+class _ArretDemande(SystemExit):
+    """Arret demande de l exterieur (SIGTERM, Ctrl-Break) pendant la fenetre de mutation."""
+
+
+@contextlib.contextmanager
+def arret_propre():
+    """Pendant la fenetre de mutation, un SIGTERM ou un Ctrl-Break LEVE au lieu de tuer (TF-2972).
+
+    Le `finally` de la campagne restaure les sources sur toute exception, y compris
+    `KeyboardInterrupt` (Ctrl-C) ; il ne s executait pas sur un SIGTERM ni un Ctrl-Break, que Python
+    ne traduit pas en exception. Cette garde les traduit : le signal leve `_ArretDemande` (un
+    `SystemExit`), le `finally` restaure, et le processus sort avec le code `128 + signal`.
+
+    Limite DITE : un arret dur (`TerminateProcess`, `SIGKILL`, coupure de courant) n est pas
+    interceptable. Contre lui, le verrou et ses empreintes laissent la campagne SUIVANTE constater
+    l arbre mute et refuser de s ouvrir (`verrou_precedent`).
+    """
+    import threading
+
+    signaux = [
+        s for s in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGBREAK", None)) if s
+    ]
+    if threading.current_thread() is not threading.main_thread():
+        yield []  # `signal.signal` n est permis que dans le fil principal
+        return
+
+    def _lever(numero, _cadre):
+        raise _ArretDemande(128 + int(numero))
+
+    anciens: dict = {}
+    try:
+        for numero in signaux:
+            try:
+                anciens[numero] = signal.signal(numero, _lever)
+            except (OSError, ValueError):
+                continue
+        yield list(anciens)
+    finally:
+        for numero, ancien in anciens.items():
+            with contextlib.suppress(OSError, ValueError):
+                signal.signal(numero, ancien)
 
 
 def compilables(original: str, mutants: list[Mutant], nom: str) -> list[Mutant]:
@@ -436,13 +612,86 @@ class InterpreteurInutilisable(RuntimeError):
     mesurable, il ne fait pas perdre les onze autres."""
 
 
-def _suite_verte(racine: Path, python: Path, cibles: list[str] | None = None) -> bool:
+# --- TF-2973 : le delai de la suite n est plus fixe dans le code ---------------------------------
+# Le delai de 600 s etait ecrit en dur sur chaque execution de la suite. Une suite de projet plus
+# longue (conteneur, base) depassait 600 s des la suite de REFERENCE : `TimeoutExpired` remontait
+# jusqu au bilan, qui lisait alors des variables jamais definies (TF-2975) et ecrivait « 0 mutant
+# viable, score 0,0 » dans `forge/mutation-derniere-campagne.json`.
+#
+# Deux delais, et ils n ont pas la meme source :
+#   - la suite de REFERENCE (sa duree n est pas encore connue) : `FORGE_TESTS_MUTATION_DELAI_S`
+#     si le projet le regle, sinon le plus grand du plancher et du delai de la suite backend
+#     (`FORGE_TESTS_DELAI_BACKEND_S`) — la meme suite vient de tourner sous coverage dans ce delai ;
+#   - chaque MUTANT : DERIVE de la duree MESUREE de la suite de reference (facteur 3, jamais sous le
+#     plancher) — un mutant qui survit rejoue la suite entiere, et sous charge elle ralentit.
+ENV_DELAI_MUTATION = "FORGE_TESTS_MUTATION_DELAI_S"
+DELAI_MUTATION_PLANCHER_S = 600
+FACTEUR_DELAI_MUTANT = 3
+
+
+def _delai_regle() -> int | None:
+    brut = (os.environ.get(ENV_DELAI_MUTATION) or "").strip()
+    return int(brut) if brut.isdigit() and int(brut) > 0 else None
+
+
+def delai_suite_reference() -> int:
+    """Le delai de la suite de reference, en secondes (reglable, jamais fixe)."""
+    regle = _delai_regle()
+    if regle is not None:
+        return regle
+    return max(DELAI_MUTATION_PLANCHER_S, delai_backend()[0])
+
+
+def delai_mutant(duree_reference_s: float) -> int:
+    """Le delai d un mutant, DERIVE de la duree mesuree de la suite de reference."""
+    regle = _delai_regle()
+    if regle is not None:
+        return regle
+    return max(DELAI_MUTATION_PLANCHER_S, math.ceil(FACTEUR_DELAI_MUTANT * duree_reference_s))
+
+
+def _duree_lisible(secondes: float) -> str:
+    minutes = math.ceil(secondes / 60)
+    if minutes < 90:
+        return f"{minutes} min"
+    return f"{minutes // 60} h {minutes % 60:02d}"
+
+
+def estimer_campagne(mutants: int, duree_reference_s: float, delai_par_mutant_s: int) -> dict:
+    """La duree estimee d une campagne, ANNONCEE avant la premiere alteration (TF-2972, TF-2973).
+
+    C est une BORNE HAUTE : chaque mutant rejoue au plus la suite entiere (`duree_reference_s`,
+    mesuree), et un mutant tue s arrete au premier echec (`-x`) donc coute moins. Le chiffre porte
+    son perimetre : ni la passe de couverture du ciblage, ni la restauration, ni la charge du poste.
+    """
+    haute = mutants * duree_reference_s
+    return {
+        "mutants_prevus": mutants,
+        "duree_reference_s": round(duree_reference_s, 1),
+        "duree_max_estimee_s": math.ceil(haute),
+        "delai_par_mutant_s": delai_par_mutant_s,
+        "annonce": (
+            f"[mutation] {mutants} mutant(s) a jouer, suite de reference mesuree a "
+            f"{duree_reference_s:.0f} s : duree estimee au plus {_duree_lisible(haute)} "
+            "(borne haute, chaque mutant rejouant la suite entiere ; un mutant tue s arrete au "
+            f"premier echec ; hors passe de couverture du ciblage) ; delai par mutant "
+            f"{delai_par_mutant_s} s ({ENV_DELAI_MUTATION} le regle)"
+        ),
+    }
+
+
+def _suite_verte(
+    racine: Path, python: Path, cibles: list[str] | None = None, delai: int | None = None
+) -> bool:
     """Vert / rouge de la suite, ou de la SELECTION de tests passee en `cibles`.
 
     `cibles` a None ou vide rejoue la suite entiere — le comportement d avant le palier 1,
     inchange. Une selection non vide passe les identifiants a pytest a la place du dossier :
     c est le seul point ou le palier 1 touche l execution, et il ne retire jamais un test
     d une selection qu il n a pas su calculer (voir `_tests_pour`).
+
+    `delai` (secondes) : TF-2973 — absent, c est celui de la suite de reference
+    (`delai_suite_reference`). Depasse, `subprocess.TimeoutExpired` remonte a l appelant.
     """
     _purger_bytecode(racine)
     quoi = list(cibles) if cibles else [SUITE]
@@ -456,7 +705,7 @@ def _suite_verte(racine: Path, python: Path, cibles: list[str] | None = None) ->
         text=True,
         encoding="utf-8",
         errors="replace",
-        timeout=600,
+        timeout=delai if delai is not None else delai_suite_reference(),
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
     )
     return resultat.returncode == 0
@@ -856,9 +1105,20 @@ def _etat_peremption(cible: Path, racine: Path, dossier: Path) -> dict:
             f"{modifications} modification(s) du code source depuis la derniere campagne, "
             f"sous le seuil de {seuil}"
         )
+    # TF-2972 : la duree se dit AVANT le lancement. Elle vient de la derniere campagne terminee ;
+    # sans elle, la campagne l annonce des que sa suite de reference est mesuree.
+    duree_derniere = (derniere or {}).get("duree_pan_s")
+    annonce_duree = (
+        f"Duree de la derniere campagne terminee : {_duree_lisible(duree_derniere)} "
+        f"({(derniere or {}).get('mutants_viables', '?')} mutants). "
+        if isinstance(duree_derniere, (int, float)) and duree_derniere > 0
+        else "Duree inconnue (aucune campagne terminee et mesuree) : la campagne l annonce des "
+        "que sa suite de reference est mesuree. "
+    )
     proposition = (
         "PROPOSITION — jouer la campagne de mutation AVANT ce passage en production : "
-        f"{pourquoi}. Commande : `FORGE_TESTS_MUTATION=1` puis relancer l audit. "
+        f"{pourquoi}. {annonce_duree}"
+        "Commande : `FORGE_TESTS_MUTATION=1` puis relancer l audit. "
         "La decision de la jouer est humaine (R-29)."
         if perimee else
         f"campagne de mutation NON proposee : {pourquoi}"
@@ -1117,14 +1377,23 @@ def analyser(cible: Path) -> SortieAdaptateur:
     # mesure et PROPOSE la campagne quand elle est perimee. L inventaire des modules est publie
     # quand meme (principe A-2) : un pan non joue ne doit pas faire disparaitre les modules du
     # rapport, sinon le silence du pan devient le silence du projet.
+    # TF-2972 — un verrou DEJA PRESENT est le marqueur d une campagne non close : il se constate a
+    # l ouverture, demandee ou non, avant toute lecture des sources comme « originaux ».
+    precedent = verrou_precedent(racine)
     if not _mutation_demandee():
         etat = _etat_peremption(cible, racine, dossier)
         inventaire = _inventaire_modules(racine, retenus, exclus, couverture, {})
+        a_signaler = (
+            [f"mutation : {motif_verrou_precedent(precedent)}"]
+            if precedent and (precedent["vivante"] or precedent["alteres"] or precedent["inconnu"])
+            else []
+        )
         return SortieAdaptateur(
             NOM, PAN, str(cible), "SKIP",
             findings=_findings_modules(dossier, inventaire),
             non_juge=[
                 *non_juge,
+                *a_signaler,
                 "mutation : pan NON JOUE — campagne a la demande depuis la decision humaine du "
                 "01/09/2026 (`FORGE_TESTS_MUTATION=1` pour la demander). Le seuil bloquant "
                 f"`mutation_globale` ({SEUIL:.2f}) n a donc PAS de porteur sur cet audit, et "
@@ -1134,6 +1403,23 @@ def analyser(cible: Path) -> SortieAdaptateur:
             modules=inventaire,
             mutation={"a_la_demande": etat},
         )
+
+    if precedent is not None:
+        if precedent["vivante"] or precedent["alteres"] or precedent["inconnu"]:
+            inventaire = _inventaire_modules(racine, retenus, exclus, couverture, {})
+            return SortieAdaptateur(
+                NOM, PAN, str(cible), "SKIP",
+                findings=_findings_modules(dossier, inventaire),
+                non_juge=[
+                    *non_juge,
+                    f"mutation : {motif_verrou_precedent(precedent)} — aucune source n a ete "
+                    "mutee par cette campagne, le pan n est pas mesure",
+                ],
+                modules=inventaire,
+            )
+        # Verrou perime, arbre intact (toutes les empreintes d origine y sont) : un reste.
+        _retirer_verrou_mutation(precedent["chemin"])
+        non_juge.append(f"mutation : {motif_verrou_precedent(precedent)}")
 
     if not python.exists():
         inventaire = _inventaire_modules(racine, retenus, exclus, couverture, {})
@@ -1198,6 +1484,11 @@ def analyser(cible: Path) -> SortieAdaptateur:
     # recette de non-perte comparerait deux fois la meme chose en croyant comparer deux
     # strategies (voir `recette/non_perte_ciblage.py`).
     cibles = 0
+    # TF-2975 — defini AVANT le `try` : sur un delai depasse de la suite de reference il n est
+    # jamais calcule, et le bilan lisait alors une variable inexistante (UnboundLocalError).
+    carte_tests: dict[str, dict[int, list[str]]] | None = None
+    estimation: dict | None = None
+    en_jeu: Path | None = None  # fichier dont un mutant tourne : non compte s il expire
     interrompu: str | None = None
     verrou: Path | None = None  # TF-2091 : pose a l entree de la fenetre de mutation, ci-dessous
     # TF-0744 : un couple (survivant, duree) par mutant JOUE. C est la matiere de la
@@ -1217,9 +1508,20 @@ def analyser(cible: Path) -> SortieAdaptateur:
         raf=[f.relative_to(racine).as_posix() for f in ordre_fichiers],
         libelle=f"mutation de {cible.name} ({len(plan)} mutants)",
     )
+    # TF-2972 — un SIGTERM ou un Ctrl-Break leve au lieu de tuer, pour que le `finally` restaure.
+    garde_signaux = contextlib.ExitStack()
+    garde_signaux.enter_context(arret_propre())
+    print(
+        f"[mutation] campagne ouverte : {len(plan)} mutant(s) a jouer, apres une suite de "
+        f"reference (delai {delai_suite_reference()} s) ; la duree estimee est annoncee des que "
+        "cette suite est mesuree",
+        file=sys.stderr, flush=True,
+    )
     try:
         try:
+            depart_reference = time.monotonic()
             verte = _suite_verte_ou_injouable(racine, python)
+            duree_reference = time.monotonic() - depart_reference
         except InterpreteurInutilisable as injouable:
             # TF-0216 : ce pan devient non mesurable, les onze autres restent mesurés.
             inventaire = _inventaire_modules(racine, retenus, exclus, couverture, {})
@@ -1228,6 +1530,27 @@ def analyser(cible: Path) -> SortieAdaptateur:
                 NOM, PAN, str(cible), "SKIP",
                 findings=_findings_modules(dossier, inventaire),
                 non_juge=[*non_juge, f"back : interpréteur injouable — {injouable}"],
+                modules=inventaire,
+            )
+        except subprocess.TimeoutExpired:
+            # TF-2973 / TF-2975 : la suite de reference a depasse son delai AVANT toute mutation.
+            # Le pan est NON MESURE et se declare comme tel, avec le reglage qui le leve ; aucune
+            # source n a ete touchee, et le bilan de la derniere campagne n est pas reecrit.
+            delai = delai_suite_reference()
+            inventaire = _inventaire_modules(racine, retenus, exclus, couverture, {})
+            av.final()
+            return SortieAdaptateur(
+                NOM, PAN, str(cible), DELAI_DEPASSE,
+                findings=_findings_modules(dossier, inventaire),
+                non_juge=[
+                    *non_juge,
+                    f"mutation : {DELAI_DEPASSE} : suite de reference interrompue a {delai} s — "
+                    f"regler {ENV_DELAI_MUTATION} (secondes) dans `<projet>/.env.forge-tests`, "
+                    f"par exemple {ENV_DELAI_MUTATION}={2 * delai} (le double du delai atteint ; "
+                    "la duree reelle de la suite est inconnue, superieure a ce delai). Aucun "
+                    "mutant n a ete joue et aucune source n a ete alteree : le pan n est pas "
+                    "mesure, les autres le restent",
+                ],
                 modules=inventaire,
             )
         if not verte:
@@ -1252,6 +1575,11 @@ def analyser(cible: Path) -> SortieAdaptateur:
             )
         # Palier 1 — la carte des tests par ligne se calcule ICI : la suite vient d etre
         # declaree verte, et aucune source n a encore ete alteree.
+        # TF-2973 : le delai d un mutant et l estimation se DERIVENT de la duree mesuree de la suite
+        # de reference, et l estimation est annoncee AVANT la premiere alteration.
+        delai_par_mutant = delai_mutant(duree_reference)
+        estimation = estimer_campagne(len(plan), duree_reference, delai_par_mutant)
+        print(estimation["annonce"], file=sys.stderr, flush=True)
         carte_tests = _carte_tests(racine, python, dossier) if _ciblage_demande() else None
         if _ciblage_demande():
             non_juge.append(
@@ -1267,7 +1595,7 @@ def analyser(cible: Path) -> SortieAdaptateur:
             )
         # TF-2091 — fenetre de mutation OUVERTE : a partir d ici une source porte un mutant jusqu
         # a sa restauration. Le verrou dit la fenetre aux hooks ; il est retire dans le `finally`.
-        verrou = _poser_verrou_mutation(racine, list(octets))
+        verrou = _poser_verrou_mutation(racine, list(octets), octets)
         fichier_courant: Path | None = None
         joues_module = 0
         for fichier, mutant in plan:
@@ -1296,7 +1624,9 @@ def analyser(cible: Path) -> SortieAdaptateur:
             # TF-0744 : le chrono entoure le REJEU seul — ni la pose du mutant ni la
             # restauration, qui appartiennent au fixe du pan et non au cout d une classe.
             depart = time.monotonic()
-            survivant = _suite_verte(racine, python, selection)
+            en_jeu = fichier
+            survivant = _suite_verte(racine, python, selection, delai_par_mutant)
+            en_jeu = None
             mesures.append((survivant, time.monotonic() - depart))
             if survivant:
                 survivants.append(mutant)
@@ -1309,9 +1639,20 @@ def analyser(cible: Path) -> SortieAdaptateur:
     except subprocess.TimeoutExpired:
         # Un délai dépassé ne doit jamais emporter l audit entier : le pan se DÉCLARE non
         # mesuré (le `finally` restaure les sources avant toute chose).
+        # TF-2975 : le mutant dont le rejeu a expiré n a PAS de verdict. Il était déjà compté
+        # viable, donc « tué » par défaut : le score partiel s en trouvait gonflé.
+        if en_jeu is not None:
+            viables -= 1
+            viables_par_fichier[en_jeu] -= 1
+            if not viables_par_fichier[en_jeu]:
+                del viables_par_fichier[en_jeu]
         interrompu = (
-            "mutation : délai dépassé pendant le jeu des mutants — score partiel sur les "
-            f"{viables} mutant(s) déjà joués, les autres pans restent mesurés"
+            "mutation : DELAI_DEPASSE pendant le jeu des mutants — "
+            + (f"score partiel sur les {viables} mutant(s) déjà joués" if viables
+               else "aucun mutant n a rendu de verdict, aucun score")
+            + f" ; régler {ENV_DELAI_MUTATION} (secondes, délai par mutant) dans "
+            "`<projet>/.env.forge-tests` ; le bilan de la campagne n est PAS écrit, les autres "
+            "pans restent mesurés"
         )
     finally:
         # Restauration a l OCTET PRES, inconditionnelle : c est le garde-fou G-1 lui-meme.
@@ -1319,8 +1660,19 @@ def analyser(cible: Path) -> SortieAdaptateur:
         _retirer_verrou_mutation(verrou)  # TF-2091 : fenetre de mutation fermee
         _purger_bytecode(racine)
         av.final()  # TF-0096 : l émission finale part même sur interruption
+        garde_signaux.close()  # TF-2972 : les gestionnaires de signaux d origine reviennent
     if interrompu:
         non_juge.append(interrompu)
+        if not viables:
+            # TF-2975 : une campagne coupee avant son premier verdict n a rien mesure. Elle se
+            # DECLARE pan non mesure ; elle n ecrit ni « 0 mutant viable » ni « score 0,0 ».
+            inventaire = _inventaire_modules(racine, retenus, exclus, couverture, {})
+            return SortieAdaptateur(
+                NOM, PAN, str(cible), DELAI_DEPASSE,
+                findings=_findings_modules(dossier, inventaire),
+                non_juge=non_juge,
+                modules=inventaire,
+            )
 
     scores: dict[str, dict] = {}
     for fichier in retenus:
@@ -1368,19 +1720,30 @@ def analyser(cible: Path) -> SortieAdaptateur:
     # modifications de code » n a pas de point de depart et la porte proposerait la campagne a
     # chaque passage. Le resume note porte le point de reference (le commit) ET le verdict rendu :
     # c est aussi le corpus auquel une campagne ulterieure se compare.
-    note_campagne = _noter_campagne(cible, racine, {
-        "sha": _sha_courant(racine),
-        "date": datetime.now(UTC).isoformat(timespec="seconds"),
-        "mutants_viables": viables,
-        "tues": tues,
-        "score": round(score, 4),
-        "survivants": [m.id for m in survivants],
-        "paquet_source": (
-            dossier.relative_to(racine).as_posix()
-            if dossier.is_relative_to(racine)
-            else str(dossier)
-        ),
-    })
+    # TF-2975 : le bilan ne s ecrit qu apres une campagne TERMINEE. Une campagne coupee, ou qui n a
+    # joue aucun mutant, ne remplace pas le dernier bilan complet : elle reecrivait « 0 mutant
+    # viable, score 0,0 » et la porte de D-34 proposait la campagne a tort, ou jamais.
+    if interrompu or not viables:
+        note_campagne = (
+            "bilan de campagne NON ecrit : "
+            + ("campagne interrompue" if interrompu else "aucun mutant viable joue")
+            + " — le dernier bilan complet reste celui de la derniere campagne terminee"
+        )
+    else:
+        note_campagne = _noter_campagne(cible, racine, {
+            "sha": _sha_courant(racine),
+            "date": datetime.now(UTC).isoformat(timespec="seconds"),
+            "mutants_viables": viables,
+            "tues": tues,
+            "score": round(score, 4),
+            "survivants": [m.id for m in survivants],
+            "duree_pan_s": cout.get("duree_pan_s"),
+            "paquet_source": (
+                dossier.relative_to(racine).as_posix()
+                if dossier.is_relative_to(racine)
+                else str(dossier)
+            ),
+        })
     if note_campagne:
         non_juge.append(f"mutation : {note_campagne}")
     findings = [
@@ -1442,6 +1805,7 @@ def analyser(cible: Path) -> SortieAdaptateur:
                 "motif_non_notee": note_campagne,
             },
             "cout": cout,
+            "estimation": estimation,
             "ciblage": {
                 "actif": _ciblage_demande(),
                 "variable": "FORGE_TESTS_MUTATION_CIBLAGE",

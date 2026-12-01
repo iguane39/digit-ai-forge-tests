@@ -72,7 +72,7 @@ def test_le_verrou_est_tenu_pendant_la_fenetre_de_mutation(
 
     vu_pendant: list[bool] = []
 
-    def _suite(racine: Path, _python: Path, _selection: object) -> bool:
+    def _suite(racine: Path, _python: Path, _selection: object, _delai: object = None) -> bool:
         vu_pendant.append((racine / _NOM_VERROU).exists())
         return False  # mutant tue : la suite echoue sur le mutant
 
