@@ -89,12 +89,27 @@ def test_un_constat_bloquant_d_un_oracle_PASS_est_signale_sans_faire_echouer(
     assert sortie.verdict == "PASS"
 
 
-def test_un_constat_info_reste_ecarte(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _sast_rend(monkeypatch, "PASS", [("info", 1)])
+def test_un_constat_info_reste_ecarte_et_l_ecart_se_dit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TF-2965, TF-2968 : un constat écarté se publie avec son motif, jamais en silence."""
+    _sast_rend(monkeypatch, "PASS", [("info", 1), ("info", 2)])
 
     sortie = securite.analyser(_projet(tmp_path))
 
     assert not _sast(sortie)
+    dit = [n for n in sortie.non_juge if n.startswith("securite/sast : 2 constat(s)")]
+    assert len(dit) == 1 and "info" in dit[0], sortie.non_juge
+
+
+def test_aucune_ligne_d_ecart_quand_rien_n_est_ecarte(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _sast_rend(monkeypatch, "PASS", [("warn", 1)])
+
+    sortie = securite.analyser(_projet(tmp_path))
+
+    assert not [n for n in sortie.non_juge if "« info »" in n], sortie.non_juge
 
 
 # --- Sens rouge : un oracle FAIL garde son bloquant -------------------------------------------

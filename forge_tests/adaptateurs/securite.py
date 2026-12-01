@@ -859,8 +859,10 @@ def analyser(cible: Path) -> SortieAdaptateur:
             oracle_en_echec = rapport.get("verdict") == "FAIL"
             if oracle_en_echec:
                 echec = True
+            infos = 0
             for brut in rapport.get("findings", []):
                 if brut.get("sev") == "info":
+                    infos += 1
                     continue
                 message = str(brut.get("msg", ""))
                 # TF-2096 : une regle Django sur un projet qui n en declare pas est un faux
@@ -911,6 +913,12 @@ def analyser(cible: Path) -> SortieAdaptateur:
                         ),
                         risque=coter(PAN, identifiant, str(application)),
                     )
+                )
+            if infos:
+                # TF-2965, TF-2968 : un constat écarté se dit, même de sévérité info.
+                non_juge.append(
+                    f"securite/{nom} : {infos} constat(s) de sévérité « info » ECARTE(S) du "
+                    "rapport — l oracle les publie pour information, sans risque à coter"
                 )
         if ecartes_vides:
             non_juge.append(
