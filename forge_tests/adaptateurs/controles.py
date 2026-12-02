@@ -552,24 +552,36 @@ def _contextes(navigateur, config: dict) -> tuple[list[tuple[str, object, object
     return pages, notes
 
 
-def _relever(page, base: str, ecran: dict) -> tuple[list[dict] | None, str | None]:  # noqa: ANN001
-    """Les contrôles d un écran servi, ou None avec le motif qui empêche de le relever."""
+def ouvrir_ecran(page, base: str, concret: str) -> str | None:  # noqa: ANN001
+    """Ouvre un écran servi ; rend le motif qui empêche de le lire, ou None s il est rendu.
+
+    Partagé avec le pan `invariants-affichage` (TF-3016) : un écran qui répond en erreur, qui
+    redirige ailleurs ou qui affiche la mire n est pas l écran demandé, et rien n y est lu.
+    """
     try:
-        reponse = page.goto(base + ecran["concret"], wait_until="networkidle", timeout=45000)
+        reponse = page.goto(base + concret, wait_until="networkidle", timeout=45000)
     except Exception as erreur:  # noqa: BLE001 — un écran injoignable est nommé, il n accuse pas
-        return None, f"navigation impossible ({type(erreur).__name__})"
+        return f"navigation impossible ({type(erreur).__name__})"
     statut = reponse.status if reponse is not None else None
     if statut is not None and statut >= 400:
-        return None, f"HTTP {statut}"
+        return f"HTTP {statut}"
     arrivee = _chemin_d_ecran(page.url)
-    if arrivee != _chemin_d_ecran(base + ecran["concret"]):
-        return None, f"redirigé vers {arrivee} — l écran demandé n a pas été rendu"
+    if arrivee != _chemin_d_ecran(base + concret):
+        return f"redirigé vers {arrivee} — l écran demandé n a pas été rendu"
     try:
         mire = page.locator("input[type=password]:visible").count() > 0
     except Exception:  # noqa: BLE001
         mire = False
-    if mire and not _SEGMENTS_MIRE.search(ecran["concret"]):
-        return None, "une mire de connexion s affiche à la place de l écran (session absente ?)"
+    if mire and not _SEGMENTS_MIRE.search(concret):
+        return "une mire de connexion s affiche à la place de l écran (session absente ?)"
+    return None
+
+
+def _relever(page, base: str, ecran: dict) -> tuple[list[dict] | None, str | None]:  # noqa: ANN001
+    """Les contrôles d un écran servi, ou None avec le motif qui empêche de le relever."""
+    obstacle = ouvrir_ecran(page, base, ecran["concret"])
+    if obstacle is not None:
+        return None, obstacle
     try:
         return list(page.evaluate(_JS_CONTROLES, "releve") or []), None
     except Exception as erreur:  # noqa: BLE001

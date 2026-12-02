@@ -273,6 +273,15 @@ _REGLES: dict[str, tuple[str, str, str]] = {
         "TRANCHER pour « {id} » : consigner la décision (appliquer le réglage, ou accepter l'écart "
         "avec sa valeur et son motif) ou rétablir l'état décidé : {message}",
     ),
+    # TF-3016 — l'écran servi contredit une demande du porteur écrite en invariant d'affichage. Le
+    # geste est de développement : rendre ce que la demande exige, pas réécrire l'invariant.
+    "invariant-d-affichage-viole": (
+        "manuelle_dev",
+        "development",
+        "rétablir sur l'écran servi l'affichage que l'invariant « {id} » exige : {message}. "
+        "L'invariant écrit une demande du porteur : le contester se déclare, il ne se retire pas "
+        "en silence",
+    ),
     "sonde-muette": (
         "manuelle_utilisateur",
         "mep-config",

@@ -141,6 +141,12 @@ CRON_INVALIDE = "cron-invalide"
 RLS_ABSENTE = "rls-absente"
 REALTIME_RLS_REACTIVEE = "realtime-rls-reactivee"
 
+# --- Invariants d'affichage déclarés par le produit (TF-3016) ------------------------------------
+# Une demande du porteur, écrite en invariant d'écran (sélecteur + motif interdit ou attendu), que
+# la page servie contredit : chez Produit-82, un consommé resté en tokens quand il était demandé en
+# euros (rapporté le 02/12/2026).
+INVARIANT_AFFICHAGE_VIOLE = "invariant-d-affichage-viole"
+
 #: Toutes les classes déclarées — le verrou de TF-0334 s en sert dans les deux sens : aucune
 #: classe du corpus hors de cet ensemble, aucun littéral de classe hors de ce module.
 CLASSES: frozenset[str] = frozenset(

@@ -163,6 +163,17 @@ SEUILS: dict[str, dict] = {
             "dits jugés et, sur l un d eux, 3 défauts trouvés à la main dès le lendemain"
         ),
     },
+    # TF-3016 — une demande d affichage déclarée en invariant se joue sur chaque écran qu elle vise.
+    "couverture_invariants_affichage": {
+        "valeur": 1.0,
+        "severite": "bloquant",
+        "porte_sur": "couples écran × invariant d affichage déclarés, joués sur l instance servie",
+        "justification": (
+            "une demande du porteur déclarée et jamais jouée n est pas tenue pour respectée : chez "
+            "Produit-82, le consommé restait en tokens alors que des euros étaient demandés "
+            "(rapporté le 02/12/2026)"
+        ),
+    },
 }
 
 

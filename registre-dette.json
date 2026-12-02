@@ -1594,6 +1594,24 @@
       "statut": "todo"
     },
     {
+      "id": "invariants-affichage-001",
+      "domaine": "invariants-affichage",
+      "enonce": "invariants-affichage : un invariant se joue sur les écrans qu il DÉCLARE, à leur chargement et sous la session de l audit ; une cellule qui n apparaît qu après un geste (fenêtre, onglet, page suivante) n est pas lue",
+      "statut": "todo"
+    },
+    {
+      "id": "invariants-affichage-002",
+      "domaine": "invariants-affichage",
+      "enonce": "invariants-affichage : le motif se cherche dans le texte RENDU de chaque élément désigné (innerText) ; une valeur portée par un attribut, une infobulle ou une image n est pas lue",
+      "statut": "todo"
+    },
+    {
+      "id": "invariants-affichage-003",
+      "domaine": "invariants-affichage",
+      "enonce": "invariants-affichage : le pan joue les demandes que le produit ÉCRIT dans son fichier d invariants ; une demande du porteur qui n y figure pas n est pas jouée, et son absence n est pas un constat",
+      "statut": "todo"
+    },
+    {
       "id": "jeux-de-donnees-004",
       "domaine": "jeux-de-donnees",
       "enonce": "jeux de donnees (TF-0841) : un nom qui porte a la fois un segment authentifiant et un segment de LOCALISATION (PATH, ROUTE, URL, ENDPOINT...) sort du corpus quand sa valeur ressemble a un emplacement (« / », « http:// », « https:// ») — une adresse que le produit publie lui-meme n ouvre rien. La reconnaissance de l emplacement se fait sur la FORME de la valeur : une route ecrite sans barre oblique de tete reste classee comme un identifiant",

@@ -45,8 +45,9 @@ _REGLES: dict[str, tuple[tuple[re.Pattern[str], str], ...]] = {
         (re.compile(_AXES_QUALIF), "écran {v}"),
         (re.compile(r"^route:(?P<v>/\S*)$"), "écran {v}"),
         (re.compile(r"^(?:a11y|visuel):(?P<v>\S+)$"), "écran {v}"),
-        # TF-3015 : un contrôle d écran (`controle:<écran>|<clé>`) se range sous son écran.
-        (re.compile(r"^controle:(?P<v>/[^|\s]*)\|"), "écran {v}"),
+        # TF-3015 : un contrôle d écran (`controle:<écran>|<clé>`) se range sous son écran ;
+        # TF-3016 : un invariant d affichage (`invariant:<écran>|<id>`) aussi.
+        (re.compile(r"^(?:controle|invariant):(?P<v>/[^|\s]*)\|"), "écran {v}"),
     ),
     "parcours": (
         (re.compile(_AXES_QUALIF), "parcours {v}"),

@@ -2,6 +2,7 @@
 
 from forge_tests.adaptateurs import (
     accessibilite,
+    affichage,
     api,
     batch,
     clavier,
@@ -68,10 +69,15 @@ REGISTRE = {
     # (data-fonctionnalite, recherche, ligne ou carte) a été actionné par une étape de parcours,
     # mesurée dans la trace Playwright. Placé APRÈS `front` : il relit les traces de sa suite.
     "controles-parcours": controles,
+    # TF-3016 (02/12/2026, retour Produit-82) : un consommé resté en tokens quand le porteur avait
+    # demandé des euros. Le produit déclare ses demandes d affichage en invariants d écran
+    # (sélecteur + motif interdit ou attendu), joués sur les pages servies ; sans fichier, SKIP.
+    "invariants-affichage": affichage,
 }
 
 PANS_ATTENDUS = [
     "front", "interface", "api", "data", "migrations", "batch", "fichiers", "back", "securite",
     "accessibilite", "contraste", "clavier", "visuel", "plancher", "qualif", "prompts", "i18n",
     "workers", "supabase", "parcours-personas", "reglages-plateforme", "controles",
+    "invariants-affichage",
 ]
