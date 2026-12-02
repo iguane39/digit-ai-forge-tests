@@ -6,6 +6,7 @@ from forge_tests.adaptateurs import (
     batch,
     clavier,
     contraste,
+    controles,
     data,
     fichiers,
     front,
@@ -62,10 +63,15 @@ REGISTRE = {
     # et comparé à l attendu du registre des réglages sûrs, relié à l exigence. Sans exigence de
     # réglage : sans objet.
     "reglages-plateforme": reglages,
+    # TF-3015 (02/12/2026, retour Produit-82) : 56 écrans dits « jugés » par les oracles de rendu,
+    # aucun contrôle actionné par un test. Un écran n est jugé que si chacun de ses contrôles
+    # (data-fonctionnalite, recherche, ligne ou carte) a été actionné par une étape de parcours,
+    # mesurée dans la trace Playwright. Placé APRÈS `front` : il relit les traces de sa suite.
+    "controles-parcours": controles,
 }
 
 PANS_ATTENDUS = [
     "front", "interface", "api", "data", "migrations", "batch", "fichiers", "back", "securite",
     "accessibilite", "contraste", "clavier", "visuel", "plancher", "qualif", "prompts", "i18n",
-    "workers", "supabase", "parcours-personas", "reglages-plateforme",
+    "workers", "supabase", "parcours-personas", "reglages-plateforme", "controles",
 ]

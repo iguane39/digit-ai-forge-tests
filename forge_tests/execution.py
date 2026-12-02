@@ -185,6 +185,32 @@ _LIGNE_ROUGE_PLAYWRIGHT = re.compile(r"^\s+\d+\) (.+?)(?:\s+[─—-]{2,})?\s*$"
 # illisible ne fabrique aucun essai : il se déclare (motif `essais-<domaine>`).
 _ESSAIS: dict[tuple[str, str], list] = {}
 
+# TF-3015 — les archives de trace de la suite e2e, CONSERVÉES pour le pan `controles` : il y lit
+# les gestes du parcours (clic, saisie, sélection) et l élément que chacun a visé. Sans copie, la
+# trace disparaissait avec le dossier temporaire de `front_execute`, et le pan aurait dû rejouer
+# la suite. La copie vit hors du projet audité (G-1) et se supprime à la fin du processus. Une
+# clé PRÉSENTE dit que cet audit a tenté la suite, même quand aucune trace n en est sortie.
+_TRACES_PARCOURS: dict[str, list[Path]] = {}
+_DOSSIER_TRACES: list[Path] = []
+
+
+def traces_du_parcours(banc: Path | str) -> list[Path] | None:
+    """Archives de trace de la suite e2e jouée par cet audit ; None si elle n a pas été tentée."""
+    conservees = _TRACES_PARCOURS.get(str(banc))
+    return None if conservees is None else list(conservees)
+
+
+def _conserver_trace(banc: Path, archive: Path) -> None:
+    if not _DOSSIER_TRACES:
+        import atexit
+
+        dossier = Path(tempfile.mkdtemp(prefix="forge-tests-parcours-"))
+        atexit.register(shutil.rmtree, dossier, True)
+        _DOSSIER_TRACES.append(dossier)
+    copie = _DOSSIER_TRACES[0] / f"{len(list(_DOSSIER_TRACES[0].iterdir())):04d}-trace.zip"
+    shutil.copyfile(archive, copie)
+    _TRACES_PARCOURS.setdefault(str(banc), []).append(copie)
+
 
 def _relever_essais(banc: Path, domaine: str, pan: str, fichier: Path) -> None:
     from forge_tests.junit import JunitIllisible, depuis_junit
@@ -928,6 +954,7 @@ def front_execute(banc_str: str) -> dict | None:
     # trace se lisait ici alors que `.env.forge-tests` n était chargé que par `_env_front`,
     # plus bas — un réglage du projet ignoré en silence dès que ce pan tournait le premier.
     _contrat_projet(banc)
+    _TRACES_PARCOURS[str(banc)] = []  # TF-3015 : la suite est tentée par cet audit
     # TF-0401 : la racine front suit la cascade — manifeste du projet > convention `frontend`.
     front = disposition.racine_front(banc)
     if not (front / "node_modules").is_dir():
@@ -1069,6 +1096,7 @@ def front_execute(banc_str: str) -> dict | None:
             )
             return None
         for archive in Path(artefacts).rglob("trace.zip"):
+            _conserver_trace(banc, archive)  # TF-3015 : lue ensuite par le pan `controles`
             with zipfile.ZipFile(archive) as arc:
                 for nom in arc.namelist():
                     if not nom.endswith(".trace"):

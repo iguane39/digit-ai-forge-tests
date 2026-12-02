@@ -1198,6 +1198,54 @@
       "statut": "todo"
     },
     {
+      "id": "controles-parcours-001",
+      "domaine": "controles-parcours",
+      "enonce": "controles : le relevé lit chaque écran à son chargement, sous la session de l audit ; un contrôle qui n apparaît qu après un geste (fenêtre modale, menu déplié, ligne ajoutée) ou qui est réservé à un rôle sans session n est pas relevé — il échappe au constat, il n est pas pour autant déclaré actionné",
+      "statut": "todo"
+    },
+    {
+      "id": "controles-parcours-002",
+      "domaine": "controles-parcours",
+      "enonce": "controles : un contrôle de ligne ou de carte se compte par famille (même colonne, même position dans la ligne) : un geste sur une ligne vaut pour toutes — le pan dit qu aucune ligne n a été actionnée, il ne dit pas que chaque ligne fonctionne",
+      "statut": "todo"
+    },
+    {
+      "id": "controles-parcours-003",
+      "domaine": "controles-parcours",
+      "enonce": "controles : « actionné » veut dire qu une étape de parcours a cliqué, saisi ou sélectionné le contrôle, ce que la trace Playwright prouve ; que l étape ait AFFIRMÉ l effet du geste (la table filtrée, le rôle changé) n est pas jugé ici",
+      "statut": "todo"
+    },
+    {
+      "id": "controles-parcours-004",
+      "domaine": "controles-parcours",
+      "enonce": "controles : seul un parcours Playwright laisse une trace lisible (suite e2e jouée par l audit, ou archives déclarées par FORGE_TESTS_PARCOURS_TRACES) ; un parcours Cypress ou Selenium n est pas mesuré",
+      "statut": "todo"
+    },
+    {
+      "id": "controles-parcours-005",
+      "domaine": "controles-parcours",
+      "enonce": "controles : un champ de recherche se reconnaît à son type (search), à son rôle (searchbox), à son nom `q` ou à un indice (recherche, filtre, search, query) dans son nom, son étiquette ou son indication ; un champ qui filtre une table sans aucun de ces indices n est pas relevé comme tel",
+      "statut": "todo"
+    },
+    {
+      "id": "controles-parcours-006",
+      "domaine": "controles-parcours",
+      "enonce": "controles : un geste dans un cadre imbriqué (iframe) ou un DOM fantôme (shadow DOM) n est rattaché à aucun écran : il est compté à part au rapport, jamais rattaché au hasard",
+      "statut": "todo"
+    },
+    {
+      "id": "controles-parcours-007",
+      "domaine": "controles-parcours",
+      "enonce": "controles : l écran de la trace et l écran relevé se rapprochent par leur CHEMIN ; un parcours joué contre une autre instance que celle du relevé est rapproché ainsi, et le rapport nomme les deux origines",
+      "statut": "todo"
+    },
+    {
+      "id": "controles-parcours-008",
+      "domaine": "controles-parcours",
+      "enonce": "controles : la cible d un contrôle de ligne (TF-3017) n est lue que dans le HTML (lien, bouton de formulaire, formaction) ; un gestionnaire JavaScript n a pas de cible lisible, et aucune cible n est jugée",
+      "statut": "todo"
+    },
+    {
       "id": "couverture-001",
       "domaine": "couverture",
       "enonce": "couverture : la configuration est lue comme du TEXTE, sans evaluer le JavaScript. Un perimetre construit a l execution (variable, fonction, fusion de configurations) echappe aux trois regles — elles verront « pas de perimetre declare » la ou il y en a un",
@@ -1850,6 +1898,18 @@
       "id": "supabase-pgtap-006",
       "domaine": "supabase-pgtap",
       "enonce": "supabase : l appel par l API se lit par motif ; un nom de table construit (concaténation, variable), un autre client que `from_`, `.from` ou `/rest/v1/`, un `.from(\"<table>\")` cité dans une chaîne et un `.from` d un objet que la liste des faux amis ne connaît pas (`Array`, `Buffer`, `Object`, `Observable`, `Readable`, `Iterator`, tableaux typés), et deux tables de même nom dans deux schémas exposés (le chemin `/rest/v1/<table>` ne porte pas le schéma) ne sont pas distingués",
+      "statut": "todo"
+    },
+    {
+      "id": "trace-parcours-001",
+      "domaine": "trace-parcours",
+      "enonce": "trace-parcours : le format des instantanés lu est celui de Playwright 1.62 (texte, élément, référence `[[recul, rang]]` par cadre) ; une version qui en changerait la forme rend ses gestes « sans instantané » au rapport, jamais rattachés au hasard",
+      "statut": "todo"
+    },
+    {
+      "id": "trace-parcours-002",
+      "domaine": "trace-parcours",
+      "enonce": "trace-parcours : une trace dont les références franchissent deux fichiers `.trace` d une même archive (morceaux de traçage) n est résolue que fichier par fichier ; un nœud qu une référence ne retrouve pas manque au document reconstruit",
       "statut": "todo"
     },
     {

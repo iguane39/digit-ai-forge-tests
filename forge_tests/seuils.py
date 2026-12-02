@@ -149,6 +149,20 @@ SEUILS: dict[str, dict] = {
             "par le premier utilisateur : aucune fraction n est acceptable"
         ),
     },
+    # TF-3015 — un écran n est « jugé » que si chacun de ses contrôles a été actionné.
+    "couverture_controles_ecran": {
+        "valeur": 1.0,
+        "severite": "bloquant",
+        "porte_sur": (
+            "contrôles actionnables des écrans servis (data-fonctionnalite, champ de recherche, "
+            "contrôle de ligne ou de carte) actionnés par une étape de parcours"
+        ),
+        "justification": (
+            "un écran dont un contrôle n a jamais été cliqué, saisi ou sélectionné n est pas "
+            "jugé, quel que soit son rendu : rapporté par Produit-82 le 02/12/2026, 56 écrans "
+            "dits jugés et, sur l un d eux, 3 défauts trouvés à la main dès le lendemain"
+        ),
+    },
 }
 
 
