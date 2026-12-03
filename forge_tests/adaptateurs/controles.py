@@ -18,7 +18,9 @@ Ce que le pan mesure, et comment :
     (boutons, liens, listes, champs). Un contrôle de ligne se compte par FAMILLE (même colonne,
     même position) : la liste de rôle de 45 lignes est un contrôle, pas 45 ;
   - **les gestes**, mesurés PENDANT le parcours : la trace Playwright de la suite e2e du produit
-    (jouée par cet audit, comme pour le pan `front`), ou les traces que le produit déclare
+    (jouée par cet audit, comme pour le pan `front`), le parcours Python autonome que le produit
+    déclare (`FORGE_TESTS_PARCOURS_PYTHON`, joué par cet audit sous une injection de trace, sans
+    rien modifier au produit : TF-3028), ou les traces que le produit déclare
     (`FORGE_TESTS_PARCOURS_TRACES`). Chaque clic, saisie ou sélection y porte l instantané du
     document, élément visé marqué par Playwright ; la clé de cet élément se calcule par le MÊME
     script que le relevé, sur le document de l instant du geste (`trace_parcours`) ;
@@ -43,7 +45,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-from forge_tests import seuils, trace_parcours
+from forge_tests import parcours_python, seuils, trace_parcours
 from forge_tests.noyau import Element, SortieAdaptateur, evaluer_surface
 
 NOM, PAN = "controles-parcours", "controles"
@@ -57,7 +59,9 @@ VARIABLE_TRACES = "FORGE_TESTS_PARCOURS_TRACES"
 POUR_COUVRIR = (
     "servir une instance PEUPLÉE (FORGE_TESTS_QUALIF_URL, à défaut FORGE_TESTS_BASE_URL) et donner "
     "un parcours mesurable : la suite Playwright du projet, jouée sous trace par l audit (voir le "
-    "pan front), ou les archives trace.zip d un parcours joué ailleurs, déclarées par "
+    "pan front), ou la commande d un parcours Python autonome (sync_playwright, sans pytest) "
+    "déclarée par FORGE_TESTS_PARCOURS_PYTHON, que l audit joue sous trace sans rien modifier au "
+    "produit, ou les archives trace.zip d un parcours joué ailleurs, déclarées par "
     "FORGE_TESTS_PARCOURS_TRACES (fichiers ou dossiers, virgule). Puis écrire, pour chaque "
     "contrôle nommé, l étape de parcours qui le clique, le saisit ou le sélectionne"
 )
@@ -70,7 +74,9 @@ CHAPITRES = (
 # RT-13 : ce qui débloque CE pan — l URL d instance, partagée avec `qualif`, et les traces d un
 # parcours joué ailleurs. Les champs de session restent revendiqués par `qualif` seul (TF-0222) :
 # le relevé se fait sous la même identité, et c est au nom de ce pan qu elle se réclame.
-CHAMPS_REQUIS = ("FORGE_TESTS_QUALIF_URL", "FORGE_TESTS_PARCOURS_TRACES")
+CHAMPS_REQUIS = (
+    "FORGE_TESTS_QUALIF_URL", "FORGE_TESTS_PARCOURS_TRACES", "FORGE_TESTS_PARCOURS_PYTHON",
+)
 CHAMPS_REQUIS_INSTANCE = ("FORGE_TESTS_QUALIF_URL",)
 
 NON_JUGE = [
@@ -85,8 +91,8 @@ NON_JUGE = [
     "le contrôle, ce que la trace Playwright prouve ; que l étape ait AFFIRMÉ l effet du geste "
     "(la table filtrée, le rôle changé) n est pas jugé ici",
     "controles : seul un parcours Playwright laisse une trace lisible (suite e2e jouée par "
-    "l audit, ou archives déclarées par FORGE_TESTS_PARCOURS_TRACES) ; un parcours Cypress ou "
-    "Selenium n est pas mesuré",
+    "l audit, parcours Python déclaré par FORGE_TESTS_PARCOURS_PYTHON, ou archives déclarées par "
+    "FORGE_TESTS_PARCOURS_TRACES) ; un parcours Cypress ou Selenium n est pas mesuré",
     "controles : un champ de recherche se reconnaît à son type (search), à son rôle (searchbox), "
     "à son nom `q` ou à un indice (recherche, filtre, search, query) dans son nom, son "
     "étiquette ou son indication ; un champ qui filtre une table sans aucun de ces indices n est "
@@ -397,7 +403,8 @@ def _origine(url: str) -> str:
 def parcours_mesure(cible: Path) -> tuple[list[Path], str, str | None]:
     """(archives de trace, provenance, motif quand il n y en a aucune).
 
-    Déclarées par le produit : elles sont lues, et la suite n est pas rejouée pour autant. Sans
+    Déclarées par le produit (archives, ou commande d un parcours Python que cet audit joue sous
+    trace, TF-3028) : elles sont lues, et la suite JavaScript n est pas rejouée pour autant. Sans
     déclaration, le parcours est la suite e2e du produit jouée sous trace par CET audit — le pan
     `front` l a déjà jouée dans un audit complet ; sinon ce pan la joue, une fois.
     """
@@ -407,24 +414,39 @@ def parcours_mesure(cible: Path) -> tuple[list[Path], str, str | None]:
     charger_env(cible)
     brut = (os.environ.get(VARIABLE_TRACES) or "").strip()
     de_l_audit = execution.traces_du_parcours(cible)
-    if brut:
+    python = parcours_python.jouer(cible)
+    if brut or python is not None:
         chemins = []
         for morceau in brut.split(","):
             if morceau.strip():
                 chemin = Path(morceau.strip())
                 chemins.append(chemin if chemin.is_absolute() else Path(cible) / chemin)
         declarees = trace_parcours.archives(chemins)
-        retenues = declarees + [a for a in de_l_audit or [] if a not in declarees]
+        jouees = python.archives if python is not None else []
+        retenues = declarees + jouees
+        retenues += [a for a in de_l_audit or [] if a not in retenues]
         if not retenues:
-            return [], "", (
-                f"controles : {VARIABLE_TRACES} déclarée, mais aucune archive de trace lisible "
-                f"sous {', '.join(str(c) for c in chemins)} — une archive valide est un `.zip` "
-                "qui porte un fichier `.trace` (`--trace on` de Playwright)"
+            motifs = []
+            if brut:
+                motifs.append(
+                    f"controles : {VARIABLE_TRACES} déclarée, mais aucune archive de trace "
+                    f"lisible sous {', '.join(str(c) for c in chemins)} — une archive valide est "
+                    "un `.zip` qui porte un fichier `.trace` (`--trace on` de Playwright)"
+                )
+            if python is not None and python.motif:
+                motifs.append(python.motif)
+            return [], "", " ; ".join(motifs)
+        origines = []
+        if declarees:
+            origines.append(f"archives déclarées par {VARIABLE_TRACES} ({len(declarees)})")
+        if jouees:
+            origines.append(
+                f"parcours Python déclaré par {parcours_python.VARIABLE}, joué sous trace par cet "
+                f"audit ({len(jouees)} archive(s))"
             )
-        provenance = f"archives déclarées par {VARIABLE_TRACES} ({len(declarees)})"
         if de_l_audit:
-            provenance += f", plus la suite e2e jouée sous trace par cet audit ({len(de_l_audit)})"
-        return retenues, provenance, None
+            origines.append(f"la suite e2e jouée sous trace par cet audit ({len(de_l_audit)})")
+        return retenues, ", plus ".join(origines), None
     if de_l_audit is None:
         execution.front_execute(str(cible))
         de_l_audit = execution.traces_du_parcours(cible) or []
@@ -435,7 +457,9 @@ def parcours_mesure(cible: Path) -> tuple[list[Path], str, str | None]:
     return [], "", (
         "controles : aucun parcours mesuré — "
         + execution.motif_indisponibilite(cible, "front", "suite e2e non exécutée sous trace")
-        + f" ; ou déclarer les traces d un parcours joué ailleurs par {VARIABLE_TRACES}"
+        + f" ; ou déclarer la commande d un parcours Python autonome (sync_playwright, sans "
+        f"pytest) par {parcours_python.VARIABLE} : l audit la joue sous trace, sans rien modifier "
+        f"au produit ; ou déclarer les traces d un parcours joué ailleurs par {VARIABLE_TRACES}"
     )
 
 
@@ -606,14 +630,17 @@ def analyser(cible: Path) -> SortieAdaptateur:
             "puis `--reprendre` le rapport"
         ))
     archives, provenance, motif = parcours_mesure(cible)
+    joue = parcours_python.jouer(cible)  # déjà joué par `parcours_mesure` : le même résultat
+    notes_python = [*joue.notes, *parcours_python.NON_JUGE] if joue is not None else []
     if motif is not None:
-        return _skip(cible, [], motif)
+        return _skip(cible, notes_python, motif)
     lus = [trace_parcours.lire(archive) for archive in archives]
     notes = [
         f"controles : archive de trace {p.source} non lue — {p.illisible}"
         for p in lus
         if p.illisible
     ]
+    notes.extend(notes_python)
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:

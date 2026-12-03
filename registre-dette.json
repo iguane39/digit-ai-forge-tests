@@ -1218,7 +1218,7 @@
     {
       "id": "controles-parcours-004",
       "domaine": "controles-parcours",
-      "enonce": "controles : seul un parcours Playwright laisse une trace lisible (suite e2e jouée par l audit, ou archives déclarées par FORGE_TESTS_PARCOURS_TRACES) ; un parcours Cypress ou Selenium n est pas mesuré",
+      "enonce": "controles : seul un parcours Playwright laisse une trace lisible (suite e2e jouée par l audit, parcours Python déclaré par FORGE_TESTS_PARCOURS_PYTHON, ou archives déclarées par FORGE_TESTS_PARCOURS_TRACES) ; un parcours Cypress ou Selenium n est pas mesuré",
       "statut": "todo"
     },
     {
@@ -1676,6 +1676,24 @@
       "id": "parcours-personas-009",
       "domaine": "parcours-personas",
       "enonce": "parcours-personas : un appel mutant dont l adresse se construit à l exécution dans le test du produit (`${id}`, concaténation) n est pas rejouable depuis le source — l adresse n existe qu après la réponse d une étape ; un enchaînement ne se rejoue que DÉCLARÉ (clé `enchainements` d EXIGENCES.json), et ce que la déclaration omet n est pas rejoué ; les atteindre sans déclaration exigerait d exécuter la suite du produit sous trace, ce que ce pan ne fait pas",
+      "statut": "todo"
+    },
+    {
+      "id": "parcours-python-001",
+      "domaine": "parcours-python",
+      "enonce": "parcours-python : l injection ne trace que l API SYNCHRONE de Playwright pour Python (`sync_playwright` : `Browser.new_context`, `Browser.new_page`, `BrowserType.launch_persistent_context`) ; un parcours en `async_playwright`, ou lancé par un interpréteur qui ignore PYTHONPATH (`-I`, `-E`), n écrit aucune trace — le pan le dit, il ne le devine pas",
+      "statut": "todo"
+    },
+    {
+      "id": "parcours-python-002",
+      "domaine": "parcours-python",
+      "enonce": "parcours-python : la commande déclarée est jouée telle quelle depuis la racine auditée, avec l environnement de l audit ; ce qu elle écrit chez le produit (rapport, base) est son fait, et la forge n en répond pas",
+      "statut": "todo"
+    },
+    {
+      "id": "parcours-python-003",
+      "domaine": "parcours-python",
+      "enonce": "parcours-python : un parcours interrompu par le délai de l audit (FORGE_TESTS_DELAI_FRONT_S) perd la trace des contextes encore ouverts ; un parcours qui échoue avant sa fin garde les gestes joués jusque-là, et le rapport nomme son échec",
       "statut": "todo"
     },
     {
