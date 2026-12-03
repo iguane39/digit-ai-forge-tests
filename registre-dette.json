@@ -1805,6 +1805,30 @@
       "statut": "todo"
     },
     {
+      "id": "recette-rejouable-001",
+      "domaine": "recette-rejouable",
+      "enonce": "rejeu : le vocabulaire d un état borné dans le temps est celui de la convention du pilot (budget, quota, limite de débit, 429, fenêtre glissante, « par jour »…), recopié ici ; une recette qui consomme un état borné SANS ce vocabulaire n est pas vue par la lecture, et seul le second passage (commande déclarée) peut l accuser",
+      "statut": "todo"
+    },
+    {
+      "id": "recette-rejouable-002",
+      "domaine": "recette-rejouable",
+      "enonce": "rejeu : seuls les fichiers de recette sont lus (test nommé comme tel, script de recette, Makefile, COMMANDES.md), sous les dossiers que l audit juge ; le code du produit n est pas une recette, ni un dossier ignoré par git ou hors périmètre",
+      "statut": "todo"
+    },
+    {
+      "id": "recette-rejouable-003",
+      "domaine": "recette-rejouable",
+      "enonce": "rejeu : le second passage joue la commande déclarée telle quelle, deux fois, sur la base qu elle vise : l audit ne crée ni ne vide aucune base, et une commande qui écrit dans le produit le fait sous son propre nom (la lecture seule, G-1, ne peut pas être garantie sur ce chemin) ; une base qui garde son état au-delà de la durée du second passage (période déclarée plus longue que l audit) n est pas jugée",
+      "statut": "todo"
+    },
+    {
+      "id": "recette-rejouable-004",
+      "domaine": "recette-rejouable",
+      "enonce": "rejeu : une période déclarée n est pas vérifiée contre l état réel de la base (quota effectif du produit) : le pan lit que la période est déclarée et chiffrée, pas qu elle est juste",
+      "statut": "todo"
+    },
+    {
       "id": "reglages-plateforme-001",
       "domaine": "reglages-plateforme",
       "enonce": "reglages-plateforme : l'état lu est celui que la commande `cmd_lire` du registre rend AU MOMENT de l'audit, avec les droits du jeton fourni ; un jeton qui ne voit pas le réglage rend une lecture refusée, nommée, jamais un succès",

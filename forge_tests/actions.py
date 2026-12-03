@@ -282,6 +282,20 @@ _REGLES: dict[str, tuple[str, str, str]] = {
         "L'invariant écrit une demande du porteur : le contester se déclare, il ne se retire pas "
         "en silence",
     ),
+    # TF-2438 — la recette consomme un état borné dans le temps (budget, quota) sans le recréer ni
+    # déclarer sa période de rejeu : rouge au second passage sur la même base, sans régression.
+    # Le remède s'écrit dans le fichier de recette du produit, et le choix entre les deux partis
+    # (créer l'état à chaque passage, ou déclarer la période) dépend de ce que la base garde :
+    # `manuelle_dev`.
+    "recette-non-rejouable": (
+        "manuelle_dev",
+        "tests-suite",
+        "rendre la recette « {id} » rejouable sur une base qui garde son état : lui faire "
+        "créer son propre état à chaque passage (client, compte ou jeton neuf, nommé du "
+        "passage) et le déclarer « Rejeu : état créé à chaque passage », ou déclarer sa "
+        "période de rejeu « Rejeu : période 24 h » (le temps avant lequel un second passage "
+        "n'est pas jugé) : {message}",
+    ),
     "sonde-muette": (
         "manuelle_utilisateur",
         "mep-config",

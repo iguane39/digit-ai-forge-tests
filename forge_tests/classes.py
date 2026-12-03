@@ -147,6 +147,12 @@ REALTIME_RLS_REACTIVEE = "realtime-rls-reactivee"
 # euros (rapporté le 02/12/2026).
 INVARIANT_AFFICHAGE_VIOLE = "invariant-d-affichage-viole"
 
+# --- Recette qui consomme un état borné dans le temps (TF-2438) ---------------------------------
+# Une recette qui consomme un budget ou un quota sur une base qui garde son état, et qui ni ne crée
+# son état à chaque passage ni ne déclare sa période de rejeu (ou dont le second passage sur la même
+# base contredit ce qu elle déclare) : rouge au second passage sans que le produit ait changé.
+RECETTE_NON_REJOUABLE = "recette-non-rejouable"
+
 #: Toutes les classes déclarées — le verrou de TF-0334 s en sert dans les deux sens : aucune
 #: classe du corpus hors de cet ensemble, aucun littéral de classe hors de ce module.
 CLASSES: frozenset[str] = frozenset(

@@ -21,6 +21,7 @@ from forge_tests.adaptateurs import (
     prompts,
     qualif,
     reglages,
+    rejeu,
     securite,
     supabase,
     visuel,
@@ -77,11 +78,16 @@ REGISTRE = {
     # TF-2222 (reste, 03/12/2026) : le back .NET reconnu à ses manifestes (f924b20) n avait aucune
     # mesure. Le pan joue `dotnet test` et lit son rapport TRX ; sans `dotnet`, SKIP motivé.
     "dotnet-test": dotnet,
+    # TF-2438 (part de forge-tests) : une recette qui consomme un état borné dans le temps (budget,
+    # quota) crée son état à chaque passage ou déclare sa période de rejeu ; le pan lit la
+    # déclaration (convention du pilot) et, sur commande déclarée, rejoue la recette deux fois sur
+    # la même base.
+    "recette-rejouable": rejeu,
 }
 
 PANS_ATTENDUS = [
     "front", "interface", "api", "data", "migrations", "batch", "fichiers", "back", "securite",
     "accessibilite", "contraste", "clavier", "visuel", "plancher", "qualif", "prompts", "i18n",
     "workers", "supabase", "parcours-personas", "reglages-plateforme", "controles",
-    "invariants-affichage", "dotnet",
+    "invariants-affichage", "dotnet", "rejeu",
 ]
