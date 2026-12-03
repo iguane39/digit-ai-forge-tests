@@ -104,9 +104,14 @@ def analyser(cible: Path, pans: list[str] | None = None) -> dict:
     # rejoignent ceux des suites backend et front.
     from forge_tests import scripts_node as _scripts_node
 
+    # TF-2222 (reste) — les essais de `dotnet test`, quand le pan `dotnet` les a joués : leur
+    # lecture ne lance jamais rien, un audit restreint à d autres pans ne joue pas la suite .NET.
+    from forge_tests.adaptateurs import dotnet as _dotnet
+
     _section_scripts = _scripts_node.section(cible)
     _essais = [*(_execution.essais_de_la_cible(cible) or []),
-               *(_scripts_node.essais_de_la_cible(cible) or [])] or None
+               *(_scripts_node.essais_de_la_cible(cible) or []),
+               *(_dotnet.essais_de_la_cible(cible) or [])] or None
 
     rap = rapport(sorties, PANS_ATTENDUS, pour_couvrir=chemins,
                   essais=_essais,

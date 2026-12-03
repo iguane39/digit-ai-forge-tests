@@ -9,6 +9,7 @@ from forge_tests.adaptateurs import (
     contraste,
     controles,
     data,
+    dotnet,
     fichiers,
     front,
     i18n,
@@ -73,11 +74,14 @@ REGISTRE = {
     # demandé des euros. Le produit déclare ses demandes d affichage en invariants d écran
     # (sélecteur + motif interdit ou attendu), joués sur les pages servies ; sans fichier, SKIP.
     "invariants-affichage": affichage,
+    # TF-2222 (reste, 03/12/2026) : le back .NET reconnu à ses manifestes (f924b20) n avait aucune
+    # mesure. Le pan joue `dotnet test` et lit son rapport TRX ; sans `dotnet`, SKIP motivé.
+    "dotnet-test": dotnet,
 }
 
 PANS_ATTENDUS = [
     "front", "interface", "api", "data", "migrations", "batch", "fichiers", "back", "securite",
     "accessibilite", "contraste", "clavier", "visuel", "plancher", "qualif", "prompts", "i18n",
     "workers", "supabase", "parcours-personas", "reglages-plateforme", "controles",
-    "invariants-affichage",
+    "invariants-affichage", "dotnet",
 ]

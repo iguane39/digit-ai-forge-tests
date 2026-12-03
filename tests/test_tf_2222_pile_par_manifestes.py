@@ -14,8 +14,9 @@ vide. Ce que cette campagne livre, et ce qu'elle ne livre pas :
                lieu de chercher un `.venv` ; « destination absente » est suspendu, et dit, quand
                un front
                JavaScript n'a aucune route inventoriée ;
-  - PAS LIVRÉ — l'adaptateur qui joue `dotnet test` : aucun pan .NET n'existe dans cette forge.
-               Le rapport le dit (`motif_pile_non_python`).
+  - PAS LIVRÉ ICI — l'adaptateur qui joue `dotnet test` : livré ensuite par le pan `dotnet`
+               (03/12/2026, `tests/test_tf_2222_adaptateur_dotnet.py`) ; le motif du pan `back`
+               le nomme (`motif_pile_non_python`).
 
 Sens prouvés : ROUGE (le défaut du lot, rejoué) et VERT (corrigé), avec contre-épreuve (un lien faux
 d'un site sans front JavaScript reste accusé).
@@ -114,7 +115,10 @@ def test_le_back_dotnet_est_nomme_au_lieu_de_chercher_un_venv(tmp_path: Path) ->
     assert projets == ["Api.csproj", "Api.Tests.csproj"]
     motif = disposition.motif_pile_non_python(tmp_path)
     assert "back .NET reconnu" in motif and "2 projet(s)" in motif
-    assert "PAS d'adaptateur .NET" in motif and "dotnet test" in motif
+    # TF-2222 (reste, 03/12/2026) : le pan `dotnet` joue la suite ; le motif ne dit plus que cette
+    # forge n'a pas d'adaptateur .NET, il renvoie à ce pan et garde la limite des pans Python.
+    assert "pan `dotnet`" in motif and "dotnet test" in motif
+    assert "PAS d'adaptateur .NET" not in motif and "ne sont pas mesurés sur lui" in motif
 
 
 def test_la_mesure_du_back_dit_dotnet_et_plus_aucun_venv_absent(tmp_path: Path) -> None:

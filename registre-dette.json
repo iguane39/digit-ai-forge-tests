@@ -1294,6 +1294,30 @@
       "statut": "todo"
     },
     {
+      "id": "dotnet-test-001",
+      "domaine": "dotnet-test",
+      "enonce": "dotnet : « exercé » veut dire qu au moins un test a VRAIMENT tourné sur la cible (`dotnet test`, rapport TRX) ; la couverture de code n est pas mesurée (ni coverlet, ni mutation) : un test qui passe n est pas un test qui asserte",
+      "statut": "todo"
+    },
+    {
+      "id": "dotnet-test-002",
+      "domaine": "dotnet-test",
+      "enonce": "dotnet : les pans qui mesurent un back Python (api, data, migrations, batch, fichiers, mutation, back) ne mesurent pas un back .NET ; seule la suite `dotnet test` du back est jouée ici",
+      "statut": "todo"
+    },
+    {
+      "id": "dotnet-test-003",
+      "domaine": "dotnet-test",
+      "enonce": "dotnet : un projet de test se reconnaît à son `*.csproj` (`Microsoft.NET.Test.Sdk`, `MSTest.Sdk`, `xunit.v3`, `IsTestProject`), jusqu à la profondeur 3 ; un projet de test rangé plus bas, ou qu une solution seule désigne, n est pas vu",
+      "statut": "todo"
+    },
+    {
+      "id": "dotnet-test-004",
+      "domaine": "dotnet-test",
+      "enonce": "dotnet : le projet est construit par `dotnet test` avec `--artifacts-path` hors de l arbre quand le SDK est en version 8 ou plus (G-1) ; avec un SDK plus ancien la sortie de build (`bin`, `obj`) se dépose dans le projet audité, et le motif le dit",
+      "statut": "todo"
+    },
+    {
       "id": "fabrique-donnees-001",
       "domaine": "fabrique-donnees",
       "enonce": "fabrique de donnees : seul PostgreSQL juge le jeu (base ephemere postgres:16-alpine montee par testcontainers) ; un projet servi par un autre moteur (SQLite, MySQL, SQL Server) recoit un jeu dont le chargement n est pas juge pour son moteur",

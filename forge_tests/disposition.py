@@ -488,20 +488,33 @@ def manifestes_dotnet(cible: Path) -> list[Path]:
     return trouves
 
 
+def solutions_dotnet(cible: Path) -> list[Path]:
+    """Les `*.sln` et `*.slnx` du projet (même profondeur que les `*.csproj`), ordre fixe."""
+    trouves: list[Path] = []
+    for dossier in [cible, *_sous_dossiers(cible, 2)]:
+        try:
+            trouves.extend(sorted(
+                [*dossier.glob("*.sln"), *dossier.glob("*.slnx")], key=lambda e: e.name.lower()
+            ))
+        except OSError:
+            continue
+    return trouves
+
+
 def motif_pile_non_python(cible: Path) -> str:
     """Phrase publiable quand le projet porte un back .NET : ce qui est reconnu et ce qui manque.
 
     Un back .NET n'a ni `.venv` ni paquet Python. Annoncer « aucun environnement Python » envoie
-    chercher un problème qui n'existe pas (comme le motif de TF-0097) : la vérité est qu'aucun
-    adaptateur de cette forge ne joue `dotnet test`."""
+    chercher un problème qui n'existe pas (comme le motif de TF-0097) : la vérité est que les pans
+    d'un back Python ne le mesurent pas, et que seul le pan `dotnet` en joue la suite."""
     projets = manifestes_dotnet(cible)
     if not projets:
         return ""
     noms = ", ".join(p.relative_to(cible).as_posix() for p in projets[:4])
     return (
         f"back .NET reconnu à ses manifestes ({len(projets)} projet(s) `.csproj` : {noms}"
-        f"{' …' if len(projets) > 4 else ''}) — cette forge n'a PAS d'adaptateur .NET : `dotnet "
-        "test` n'est pas joué, les pans qui mesurent un back Python (api, data, migrations, "
-        "batch, fichiers, mutation, back) ne sont pas mesurés. Ce n'est ni un échec du produit "
-        "ni l'absence d'un `.venv`"
+        f"{' …' if len(projets) > 4 else ''}) — sa suite se joue par le pan `dotnet` (`dotnet "
+        "test`), pas par ce pan ; les pans qui mesurent un back Python (api, data, migrations, "
+        "batch, fichiers, mutation, back) ne sont pas mesurés sur lui. Ce n'est ni un échec du "
+        "produit ni l'absence d'un `.venv`"
     )
