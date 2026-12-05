@@ -90,6 +90,10 @@ NON_JUGE = [
     "prompts : les noms de modeles sont reconnus par FAMILLE declaree et seulement dans une "
     "chaine litterale ou une cle `modele:`/`model:` — un fournisseur absent de la table, un nom "
     "construit par concatenation ou lu d une variable d environnement n est pas vu",
+    "prompts : dans un fichier JSON ou JSONL (TF-3046), un nom de la famille d un modele n est "
+    "inventorie que sous une cle `modele`/`model`/`llm` (ou en dessous), ou s il est epingle ou "
+    "publie sans forme datee — un alias nu pose sous une autre cle (`name`, `judge`) ou dans une "
+    "liste de donnees n est pas vu : c est le prix du faux positif sur un referentiel de prenoms",
     "prompts : les artefacts de l AUDITEUR sont exclus de l inventaire de l AUDITE (TF-0257) — "
     "le dossier de convention `forge\\` du pilot (ledger, contestations, rapports d etape), les "
     "rapports forge-tests persistes (reconnus a leurs cles de premier niveau) et les livrables "
@@ -365,17 +369,74 @@ def est_epingle(nom: str) -> bool:
     return bool(_EPINGLE.search(nom))
 
 
-def modeles_cites(texte: str) -> list[str]:
+# --- TF-3046 : dans un fichier de DONNÉES JSON, un nom n'est un modèle que dans un contexte d'appel
+# Le 03/12/2026, `prenoms_genre.json` (13 373 prénoms INSEE) a fait inventorier « claude-francois »
+# comme un alias de modèle Claude : deux constats faux sur 119 et un élément fantôme au pan.
+# Dans un JSON, une chaîne ENTIÈRE qui a la forme d'un nom de modèle ne compte donc que sous une clé
+# de modèle (ou une de ses descendantes), ou si elle est épinglée ou publiée sans forme datée. Un
+# nom cité DANS une phrase (`gemini-flash-latest` entre accents graves) garde la règle d'avant, et
+# un nom qui figure aussi en contexte d'appel dans le même fichier n'est jamais écarté.
+_CLE_DE_MODELE = re.compile(r"mod[eè]le?s?|llm", re.IGNORECASE)
+
+
+def _charges_json(texte: str, suffixe: str) -> list | None:
+    """Les valeurs JSON du fichier, ou None s'il n'est pas lisible (la lecture par motif reste)."""
+    try:
+        if suffixe == ".json":
+            return [json.loads(texte)]
+        if suffixe == ".jsonl":
+            return [json.loads(ligne) for ligne in texte.splitlines() if ligne.strip()]
+    except (json.JSONDecodeError, RecursionError):
+        return None
+    return None
+
+
+def _noms_json(noeud: object, en_contexte: bool, hors: set[str], retenus: set[str]) -> None:
+    """Classe les noms d'un JSON : `hors` (chaîne entière hors contexte d'appel), `retenus`."""
+    if isinstance(noeud, dict):
+        for cle, valeur in noeud.items():
+            _noms_json(cle, en_contexte, hors, retenus)
+            _noms_json(valeur, en_contexte or bool(_CLE_DE_MODELE.search(cle)), hors, retenus)
+    elif isinstance(noeud, list):
+        for element in noeud:
+            _noms_json(element, en_contexte, hors, retenus)
+    elif isinstance(noeud, str):
+        valeur = noeud.strip()
+        if _MODELE.match(valeur):
+            (retenus if en_contexte or est_epingle(valeur) else hors).add(valeur)
+            return
+        for brut in _CHAINE.findall(noeud):
+            fragment = brut.strip().strip("\"'`").strip()
+            if _MODELE.match(fragment):
+                retenus.add(fragment)
+
+
+def _ecartes_par_contexte(texte: str, suffixe: str) -> set[str]:
+    """Les noms que seul un contexte de DONNÉES porte dans ce fichier JSON (TF-3046)."""
+    charges = _charges_json(texte, suffixe.lower())
+    if charges is None:
+        return set()
+    hors: set[str] = set()
+    retenus: set[str] = set()
+    for charge in charges:
+        _noms_json(charge, False, hors, retenus)
+    return hors - retenus
+
+
+def modeles_cites(texte: str, suffixe: str = "") -> list[str]:
     """Noms de modèles cités par ce texte — littéral de chaîne ou clé `modele:` uniquement.
 
     Chercher le motif dans la prose donnerait un inventaire de mentions, pas d usages : un
-    document qui PARLE d un modèle ne le fait pas tourner.
+    document qui PARLE d un modèle ne le fait pas tourner. `suffixe` (`.json`, `.jsonl`) active la
+    lecture structurée d un fichier de données (TF-3046) ; illisible, le fichier garde la lecture
+    par motif seule, qui ne perd aucun vrai positif.
     """
     trouves: list[str] = []
+    ecartes = _ecartes_par_contexte(texte, suffixe)
     candidats = [*_CHAINE.findall(texte), *_CLE_MODELE.findall(texte)]
     for brut in candidats:
         valeur = brut.strip().strip("\"'`").strip()
-        if _MODELE.match(valeur) and valeur not in trouves:
+        if _MODELE.match(valeur) and valeur not in trouves and valeur not in ecartes:
             trouves.append(valeur)
     return trouves
 
@@ -461,7 +522,7 @@ def _collecte(cible: Path) -> dict:
         if est_un_corpus(chemin, cible):
             cas.extend(_cas(texte))
 
-        for nom in modeles_cites(texte):
+        for nom in modeles_cites(texte, chemin.suffix):
             modeles.setdefault(nom, str(chemin))
 
     return {

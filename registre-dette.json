@@ -1751,6 +1751,12 @@
       "statut": "todo"
     },
     {
+      "id": "prompts-statique-009",
+      "domaine": "prompts-statique",
+      "enonce": "prompts : dans un fichier JSON ou JSONL (TF-3046), un nom de la famille d un modele n est inventorie que sous une cle `modele`/`model`/`llm` (ou en dessous), ou s il est epingle ou publie sans forme datee — un alias nu pose sous une autre cle (`name`, `judge`) ou dans une liste de donnees n est pas vu : c est le prix du faux positif sur un referentiel de prenoms",
+      "statut": "todo"
+    },
+    {
       "id": "qualif-navigateur-002",
       "domaine": "qualif-navigateur",
       "enonce": "qualif : les routes sont decouvertes par exploration des liens depuis la racine ; une route atteignable seulement apres une action (formulaire poste, menu ouvert au clic) n est pas visitee — la declarer en amorce avec FORGE_TESTS_QUALIF_ROUTES",
