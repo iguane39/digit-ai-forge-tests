@@ -70,3 +70,8 @@ fixtures/banc-*/forge/
 # stabilité d'arbre TF-0294 refuserait le verdict — exactement le remède déjà appliqué
 # au gabarit de TF-0601.
 recette/.empreintes-oracles.json
+
+# TF-3029 : depuis TF-2926, chaque audit ecrit son dashboard CHEZ le produit audite, sous
+# `<cible>/output/`. Les deux bancs sont audites a chaque recette : 4 tableaux de bord par passage,
+# non suivis et non ignores, faisaient bouger l'arbre que TF-0294 compare avant et apres.
+fixtures/banc-*/output/

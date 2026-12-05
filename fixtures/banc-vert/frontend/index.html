@@ -1,5 +1,11 @@
 <!doctype html>
 <html lang="fr">
-  <head><meta charset="utf-8" /><title>Banc essai - commandes</title></head>
+  <head>
+    <meta charset="utf-8" /><title>Banc essai - commandes</title>
+    <!-- TF-3029 : V30 (TF-2902) juge un champ et son bouton d'une meme rangee, a 1 px pres. Les
+         styles du navigateur donnent 19 px au select et 21 px au bouton : le select prend la
+         hauteur du bouton (21 px), rien d'autre ne bouge. -->
+    <style>section select { box-sizing: border-box; height: 21px; }</style>
+  </head>
   <body><div id="racine"></div><script type="module" src="/src/main.jsx"></script></body>
 </html>
