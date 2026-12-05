@@ -38,7 +38,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from forge_tests import declarations as _declarations
+
 NON_JUGE = [
+    "nouveauté (TF-3011) : un constat dont l'identifiant porte un numéro de ligne absent du "
+    "rapport précédent se retrouve par fichier, règle et texte du message, puis par l'empreinte "
+    "du texte de sa ligne quand les deux rapports la portent ; un précédent sans empreinte "
+    "apparie par le seul nombre de constats de même forme, et une ligne réécrite se lit neuve",
     "nouveauté : « nouveau par la règle » est une INFÉRENCE (constat neuf, fichier inchangé depuis "
     "le rapport précédent) : aucun oracle ne publie la version de sa règle ni de son outil ; un "
     "fichier renommé entre les deux rapports se lit nouveau, et un changement du code voisin (un "
@@ -179,6 +185,38 @@ def classer(
     }
 
 
+def _cle_stable(constat: dict[str, Any]) -> tuple[str, str]:
+    """Fichier, règle et texte du constat SANS le numéro de ligne de son identifiant (TF-3011)."""
+    return (
+        _declarations.forme_stable(str(constat.get("id") or "")),
+        " ".join(str(constat.get("message") or "").split()),
+    )
+
+
+def _empreinte_publiee(constat: dict[str, Any]) -> str | None:
+    publiee = (constat.get("nouveaute") or {}).get("empreinte_ligne")
+    return publiee if isinstance(publiee, str) and publiee else None
+
+
+def _retrouver_deplace(
+    constat: dict[str, Any], empreinte: str | None, libres: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """Le constat du rapport précédent dont celui-ci est le déplacement, et qu'il consomme.
+
+    Même forme stable et même texte ; l'empreinte de la ligne départage quand les deux la portent
+    (deux empreintes différentes : la ligne a été réécrite, le constat est neuf). Un ancien constat
+    sans empreinte ne départage rien : il s'apparie par le seul nombre de constats de même forme.
+    """
+    cle = _cle_stable(constat)
+    memes = [ancien for ancien in libres if _cle_stable(ancien) == cle]
+    choix = next(
+        (a for a in memes if empreinte is not None and _empreinte_publiee(a) == empreinte), None
+    ) or next((a for a in memes if _empreinte_publiee(a) is None), None)
+    if choix is not None:
+        libres.remove(choix)
+    return choix
+
+
 def lire_precedent(
     precedents: list[Path] | None, reprendre: Path | None
 ) -> tuple[dict[str, Any] | None, Path | None, str | None]:
@@ -230,8 +268,32 @@ def dater(
     date_precedent, source = date_du_rapport(precedent, precedent_fichier)
     precedents = {str(c.get("id")) for c in precedent.get("findings") or []}
     comptes = {DEJA_PRESENT: 0, PAR_LA_REGLE: 0, PAR_LE_CODE: 0, NON_DATABLE: 0}
+    # TF-3011 : un constat dont la ligne a bougé change d'identifiant sans devenir neuf. Les anciens
+    # constats que l'identifiant ne retrouve plus sont `libres` ; chaque constat neuf par
+    # l'identifiant en consomme au plus un, par sa forme stable et l'empreinte de sa ligne.
+    actuels = {str(c.get("id")) for c in rap.get("findings") or []}
+    libres = [
+        c for c in precedent.get("findings") or []
+        if isinstance(c, dict) and str(c.get("id")) not in actuels
+    ]
+    lecteur = _declarations.lecteur_de_lignes(cible)
     for constat in rap.get("findings") or []:
         origine = classer(constat, precedents, date_precedent, cible, dernier_commit, modifie)
+        empreinte = lecteur(constat)
+        if origine["origine"] != DEJA_PRESENT:
+            ancien = _retrouver_deplace(constat, empreinte, libres)
+            if ancien is not None:
+                origine = {
+                    "origine": DEJA_PRESENT,
+                    "motif": (
+                        "le constat figurait au rapport précédent sous une autre ligne "
+                        f"({ancien.get('id')}) : même fichier, même règle, même texte — "
+                        "la ligne a bougé, le constat n'est pas neuf (TF-3011)"
+                    ),
+                    "deplace_depuis": str(ancien.get("id")),
+                }
+        if empreinte is not None:
+            origine = {**origine, "empreinte_ligne": empreinte}
         constat["nouveaute"] = origine
         comptes[origine["origine"]] += 1
     if date_precedent is None:

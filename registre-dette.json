@@ -1654,6 +1654,12 @@
       "statut": "todo"
     },
     {
+      "id": "nouveaute-003",
+      "domaine": "nouveaute",
+      "enonce": "nouveauté (TF-3011) : un constat dont l'identifiant porte un numéro de ligne absent du rapport précédent se retrouve par fichier, règle et texte du message, puis par l'empreinte du texte de sa ligne quand les deux rapports la portent ; un précédent sans empreinte apparie par le seul nombre de constats de même forme, et une ligne réécrite se lit neuve",
+      "statut": "todo"
+    },
+    {
       "id": "orphelins-002",
       "domaine": "orphelins",
       "enonce": "orphelins : les six accusations mesurees sont le MEME fait dans six locales — « grande piece de vie avec espace repas (12 personnes) ». Ce n est pas un nombre orphelin, c est un DENOMBRABLE HOMONYME : 12 places a table, pas 12 couchages. Le discriminant n est donc ni le nombre ni le nom commun, c est le SUJET que le nom qualifie — et la declaration ne le porte pas. C est ce qui manque pour rendre le controle bloquant",
