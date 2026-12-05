@@ -147,6 +147,26 @@ CORPUS = [
     # sur la classe.
     ("H-20", "interface", "menu promis par la source versionnee et non servi par la production",
      ("interface:ecart-servi:",), (noms_de_classes.ECART_SERVI_VERSIONNE,)),
+    # TF-3030 à TF-3037 — le pan `gestes` joue en navigateur, sur les pages servies `qualif-web/`,
+    # un geste par famille de tests du front. Le banc rouge porte un défaut par famille, le banc
+    # vert le geste réussi. Les préfixes distinguent les familles : un seul `geste:` ferait passer
+    # les sept pour couvertes dès que l une sort. La famille g (droits par rôle) n a pas d entrée :
+    # elle exige deux sessions étiquetées et une matrice des droits, que le pan `qualif` des bancs
+    # lirait aussi ; elle est prouvée par sa paire dans `tests/test_tf_3030_3037_*`.
+    ("H-21", "gestes", "tri de colonne qui ne trie pas", ("geste:a3:",),
+     (noms_de_classes.TRI_SANS_EFFET,)),
+    ("H-22", "gestes", "page suivante qui remontre les memes lignes", ("geste:a4:",),
+     (noms_de_classes.PAGINATION_SANS_EFFET,)),
+    ("H-23", "gestes", "double clic sur l envoi qui ecrit deux fois", ("geste:d2:",),
+     (noms_de_classes.DOUBLE_SOUMISSION_ACCEPTEE,)),
+    ("H-24", "gestes", "donnee creee perdue au rechargement", ("geste:e:",),
+     (noms_de_classes.DONNEE_PERDUE_AU_RECHARGEMENT,)),
+    ("H-25", "gestes", "chargement sans etat intermediaire, liste dite vide", ("geste:h3:",),
+     (noms_de_classes.CHARGEMENT_SANS_ETAT,)),
+    ("H-26", "gestes", "etat ecrit dans l adresse et non relu au lien profond", ("geste:h4:",),
+     (noms_de_classes.ETAT_D_ADRESSE_NON_RELU,)),
+    ("H-27", "gestes", "montants restes en francais apres le passage en anglais", ("geste:i3:",),
+     (noms_de_classes.FORMAT_CONTRAIRE_A_LA_LANGUE,)),
 ]
 
 # RT-8 — le lecteur SQL, verifie sur pieces. Ces cas ne passent par aucun banc : ils portent
@@ -250,11 +270,17 @@ def analyser_servi(banc: Path) -> dict:
         # qui la met a l epreuve. Le cout est assume : la recette est une porte, pas une boucle.
         mutation_avant = os.environ.get("FORGE_TESTS_MUTATION")
         os.environ["FORGE_TESTS_MUTATION"] = "1"
+        # TF-3032 / TF-3033 — la double soumission et l aller-retour ÉCRIVENT : le pan `gestes` ne
+        # les joue que sur une instance déclarée modifiable. Les pages servies des bancs n ont pas
+        # de service d écriture (un POST y rend 501, la donnée vit dans le navigateur) : les écrire
+        # ne coûte rien, et c est le mot de l OPÉRATEUR de la recette, scopé au temps de l analyse.
+        os.environ["FORGE_TESTS_GESTES_ECRITURE"] = "1"
         try:
             return analyser(banc)
         finally:
             os.environ.pop("FORGE_TESTS_QUALIF_URL", None)
             os.environ.pop("FORGE_TESTS_PLAYWRIGHT_TRACE", None)
+            os.environ.pop("FORGE_TESTS_GESTES_ECRITURE", None)
             if mutation_avant is None:
                 os.environ.pop("FORGE_TESTS_MUTATION", None)
             else:

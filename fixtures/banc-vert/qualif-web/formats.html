@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc vert — montants des commandes</title>
+</head>
+<body>
+  <h1 id="titre-montants">Montants des commandes</h1>
+  <!-- TF-3037 : la langue choisie change le document ET le format des montants. -->
+  <button id="bascule-langue" type="button" lang="en">English</button>
+  <table id="table-montants">
+    <tbody>
+      <tr><td>Lasagnes</td><td id="montant-lasagnes"></td></tr>
+      <tr><td>Poke bowl</td><td id="montant-poke"></td></tr>
+    </tbody>
+  </table>
+  <script>
+    const MONTANTS = { 'montant-lasagnes': 1315.4, 'montant-poke': 12.4 };
+    const TITRES = { fr: 'Montants des commandes', en: 'Order amounts' };
+    function rendre(langue) {
+      document.documentElement.lang = langue;
+      const format = new Intl.NumberFormat(langue === 'fr' ? 'fr-FR' : 'en-GB',
+        { style: 'currency', currency: 'EUR' });
+      Object.entries(MONTANTS).forEach(([id, valeur]) => {
+        document.getElementById(id).textContent = format.format(valeur);
+      });
+      document.getElementById('titre-montants').textContent = TITRES[langue];
+      const bascule = document.getElementById('bascule-langue');
+      bascule.lang = langue === 'fr' ? 'en' : 'fr';
+      bascule.textContent = langue === 'fr' ? 'English' : 'Français';
+    }
+    document.getElementById('bascule-langue').addEventListener('click', () => {
+      rendre(document.documentElement.lang === 'fr' ? 'en' : 'fr');
+    });
+    rendre('fr');
+  </script>
+</body>
+</html>

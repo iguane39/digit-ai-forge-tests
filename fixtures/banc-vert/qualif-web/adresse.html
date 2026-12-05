@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc vert — commandes par statut</title>
+</head>
+<body>
+  <h1>Commandes par statut</h1>
+  <!-- TF-3036 : l onglet choisi s écrit dans l adresse, et l adresse est relue au chargement. -->
+  <div role="tablist" aria-label="Statut des commandes">
+    <button id="onglet-en-cours" role="tab" type="button" aria-selected="true">En cours</button>
+    <button id="onglet-archivees" role="tab" type="button" aria-selected="false">Archivées</button>
+  </div>
+  <ul id="commandes-du-statut"></ul>
+  <script>
+    const COMMANDES = {
+      'en-cours': ['Lasagnes', 'Poke bowl'],
+      archivees: ['Tartiflette', 'Couscous', 'Gratin'],
+    };
+    const ONGLETS = {
+      'en-cours': document.getElementById('onglet-en-cours'),
+      archivees: document.getElementById('onglet-archivees'),
+    };
+    function montrer(statut) {
+      const choisi = COMMANDES[statut] ? statut : 'en-cours';
+      Object.entries(ONGLETS).forEach(([cle, bouton]) => {
+        bouton.setAttribute('aria-selected', String(cle === choisi));
+      });
+      const liste = document.getElementById('commandes-du-statut');
+      liste.textContent = '';
+      COMMANDES[choisi].forEach((plat) => {
+        const li = document.createElement('li');
+        li.textContent = plat;
+        liste.appendChild(li);
+      });
+    }
+    Object.entries(ONGLETS).forEach(([cle, bouton]) => {
+      bouton.addEventListener('click', () => {
+        history.pushState(null, '', '?statut=' + cle);
+        montrer(cle);
+      });
+    });
+    const lue = () => new URLSearchParams(location.search).get('statut') || 'en-cours';
+    window.addEventListener('popstate', () => montrer(lue()));
+    montrer(lue());
+  </script>
+</body>
+</html>

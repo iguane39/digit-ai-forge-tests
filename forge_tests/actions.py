@@ -282,6 +282,58 @@ _REGLES: dict[str, tuple[str, str, str]] = {
         "L'invariant écrit une demande du porteur : le contester se déclare, il ne se retire pas "
         "en silence",
     ),
+    # TF-3030 à TF-3037 — un geste de famille joué en navigateur sur l'instance servie a constaté
+    # un défaut de l'écran. Le geste de réparation est de développement, dans le front ou dans le
+    # service qui le sert ; une surface que le produit ne veut pas offrir se retire de l'écran.
+    "tri-qui-ne-trie-pas": (
+        "manuelle_dev",
+        "development",
+        "faire trier la colonne par son en-tête (« {id} ») : {message}",
+    ),
+    "pagination-sans-changement-de-page": (
+        "manuelle_dev",
+        "development",
+        "faire afficher la page suivante par sa commande (« {id} ») : {message}",
+    ),
+    "double-soumission-acceptee": (
+        "manuelle_dev",
+        "development",
+        "désactiver ou garder le bouton d'envoi dès le premier envoi (« {id} ») : {message}",
+    ),
+    "donnee-perdue-au-rechargement": (
+        "manuelle_dev",
+        "development",
+        "persister la donnée créée côté service et la relire au chargement (« {id} ») : {message}",
+    ),
+    "action-interdite-au-role-accomplie": (
+        "manuelle_dev",
+        "development",
+        "refuser côté service l'action que la matrice des droits interdit à ce rôle, et retirer "
+        "son contrôle de l'écran (« {id} ») : {message}",
+    ),
+    "action-interdite-au-role-montree": (
+        "manuelle_dev",
+        "development",
+        "ne plus montrer à ce rôle le contrôle d'une action qui lui est interdite (« {id} ») : "
+        "{message}",
+    ),
+    "chargement-sans-etat-intermediaire": (
+        "manuelle_dev",
+        "development",
+        "afficher un état de chargement (aria-busy, indicateur) tant que les données ne sont pas "
+        "reçues, et ne jamais dire la liste vide avant (« {id} ») : {message}",
+    ),
+    "etat-d-adresse-non-relu": (
+        "manuelle_dev",
+        "development",
+        "relire au chargement l'état que l'écran écrit dans son adresse (« {id} ») : {message}",
+    ),
+    "format-contraire-a-la-langue": (
+        "manuelle_dev",
+        "development",
+        "formater montants, pourcentages et dates selon la langue du document (Intl), y compris "
+        "après un changement de langue (« {id} ») : {message}",
+    ),
     # TF-2438 — la recette consomme un état borné dans le temps (budget, quota) sans le recréer ni
     # déclarer sa période de rejeu : rouge au second passage sur la même base, sans régression.
     # Le remède s'écrit dans le fichier de recette du produit, et le choix entre les deux partis

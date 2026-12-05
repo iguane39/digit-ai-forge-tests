@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc rouge — commandes par statut</title>
+</head>
+<body>
+  <h1>Commandes par statut</h1>
+  <div role="tablist" aria-label="Statut des commandes">
+    <button id="onglet-en-cours" role="tab" type="button" aria-selected="true">En cours</button>
+    <button id="onglet-archivees" role="tab" type="button" aria-selected="false">Archivées</button>
+  </div>
+  <ul id="commandes-du-statut"></ul>
+  <script>
+    const COMMANDES = {
+      'en-cours': ['Lasagnes', 'Poke bowl'],
+      archivees: ['Tartiflette', 'Couscous', 'Gratin'],
+    };
+    const ONGLETS = {
+      'en-cours': document.getElementById('onglet-en-cours'),
+      archivees: document.getElementById('onglet-archivees'),
+    };
+    function montrer(statut) {
+      Object.entries(ONGLETS).forEach(([cle, bouton]) => {
+        bouton.setAttribute('aria-selected', String(cle === statut));
+      });
+      const liste = document.getElementById('commandes-du-statut');
+      liste.textContent = '';
+      COMMANDES[statut].forEach((plat) => {
+        const li = document.createElement('li');
+        li.textContent = plat;
+        liste.appendChild(li);
+      });
+    }
+    Object.entries(ONGLETS).forEach(([cle, bouton]) => {
+      bouton.addEventListener('click', () => {
+        history.pushState(null, '', '?statut=' + cle);
+        montrer(cle);
+      });
+    });
+    // Défaut planté (TF-3036) : l onglet s écrit dans l adresse, mais l adresse n est jamais relue ;
+    // un lien profond vers les commandes archivées ouvre les commandes en cours.
+    montrer('en-cours');
+  </script>
+</body>
+</html>

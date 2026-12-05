@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc vert — nouvelle commande</title>
+</head>
+<body>
+  <h1>Nouvelle commande</h1>
+  <!-- TF-3032 : le premier envoi désactive le bouton ; TF-3033 : la commande est gardée et relue
+       au chargement (stockage du navigateur, le banc n a pas de service d écriture). -->
+  <form id="form-commande" action="/commandes" method="post">
+    <label for="plat">Plat</label>
+    <input id="plat" name="plat" type="text" required>
+    <button id="envoyer-commande" type="submit">Enregistrer la commande</button>
+  </form>
+  <ul id="commandes-enregistrees"></ul>
+  <script>
+    const CLE = 'banc-vert-commandes';
+    const liste = document.getElementById('commandes-enregistrees');
+    const bouton = document.getElementById('envoyer-commande');
+    function afficher() {
+      liste.textContent = '';
+      JSON.parse(localStorage.getItem(CLE) || '[]').forEach((plat) => {
+        const li = document.createElement('li');
+        li.textContent = plat;
+        liste.appendChild(li);
+      });
+    }
+    document.getElementById('form-commande').addEventListener('submit', (evenement) => {
+      evenement.preventDefault();
+      if (bouton.disabled) return;
+      bouton.disabled = true;
+      const formulaire = evenement.currentTarget;
+      const plat = document.getElementById('plat').value;
+      fetch('/commandes', { method: 'POST', body: plat }).catch(() => null).finally(() => {
+        const commandes = JSON.parse(localStorage.getItem(CLE) || '[]');
+        commandes.push(plat);
+        localStorage.setItem(CLE, JSON.stringify(commandes));
+        afficher();
+        formulaire.reset();
+        setTimeout(() => { bouton.disabled = false; }, 1000);
+      });
+    });
+    afficher();
+  </script>
+</body>
+</html>

@@ -174,6 +174,17 @@ SEUILS: dict[str, dict] = {
             "(rapporté le 02/12/2026)"
         ),
     },
+    # TF-3030 à TF-3037 — une surface de famille trouvée sur un écran servi se joue jusqu au bout.
+    "couverture_gestes_familles": {
+        "valeur": 1.0,
+        "severite": "bloquant",
+        "porte_sur": "gestes de famille dont la surface est trouvée sur l instance servie",
+        "justification": (
+            "une surface trouvée dont le geste ne se joue pas n est pas exercée : l inventaire du "
+            "02/12/2026 a compté 8 familles de gestes du front qu aucun test ne jouait en "
+            "navigateur"
+        ),
+    },
 }
 
 

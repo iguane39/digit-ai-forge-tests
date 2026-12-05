@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc rouge — nouvelle commande</title>
+</head>
+<body>
+  <h1>Nouvelle commande</h1>
+  <form id="form-commande" action="/commandes" method="post">
+    <label for="plat">Plat</label>
+    <input id="plat" name="plat" type="text" required>
+    <button id="envoyer-commande" type="submit">Enregistrer la commande</button>
+  </form>
+  <ul id="commandes-enregistrees"></ul>
+  <script>
+    // Défauts plantés : le bouton reste actif pendant l envoi, un double clic envoie deux fois
+    // (TF-3032) ; la commande n est ajoutée qu à la page, et disparaît au rechargement (TF-3033).
+    const liste = document.getElementById('commandes-enregistrees');
+    document.getElementById('form-commande').addEventListener('submit', (evenement) => {
+      evenement.preventDefault();
+      const plat = document.getElementById('plat').value;
+      fetch('/commandes', { method: 'POST', body: plat }).catch(() => null);
+      const li = document.createElement('li');
+      li.textContent = plat;
+      liste.appendChild(li);
+    });
+  </script>
+</body>
+</html>

@@ -153,6 +153,22 @@ INVARIANT_AFFICHAGE_VIOLE = "invariant-d-affichage-viole"
 # base contredit ce qu elle déclare) : rouge au second passage sans que le produit ait changé.
 RECETTE_NON_REJOUABLE = "recette-non-rejouable"
 
+# --- Gestes joués par famille sur l instance servie (TF-3030 à TF-3037) ---------------------------
+# Huit familles qu aucun geste en navigateur n exerçait (inventaire mesuré du 02/12/2026) : un tri
+# qui ne trie pas, une page suivante qui montre les mêmes lignes, un bouton qui laisse doubler
+# l envoi, une donnée perdue au rechargement, une action interdite à un rôle accomplie ou montrée,
+# un chargement sans état intermédiaire, un état d adresse non relu, un format contraire à la
+# langue.
+TRI_SANS_EFFET = "tri-qui-ne-trie-pas"
+PAGINATION_SANS_EFFET = "pagination-sans-changement-de-page"
+DOUBLE_SOUMISSION_ACCEPTEE = "double-soumission-acceptee"
+DONNEE_PERDUE_AU_RECHARGEMENT = "donnee-perdue-au-rechargement"
+ACTION_INTERDITE_ACCOMPLIE = "action-interdite-au-role-accomplie"
+ACTION_INTERDITE_MONTREE = "action-interdite-au-role-montree"
+CHARGEMENT_SANS_ETAT = "chargement-sans-etat-intermediaire"
+ETAT_D_ADRESSE_NON_RELU = "etat-d-adresse-non-relu"
+FORMAT_CONTRAIRE_A_LA_LANGUE = "format-contraire-a-la-langue"
+
 #: Toutes les classes déclarées — le verrou de TF-0334 s en sert dans les deux sens : aucune
 #: classe du corpus hors de cet ensemble, aucun littéral de classe hors de ce module.
 CLASSES: frozenset[str] = frozenset(

@@ -48,6 +48,8 @@ _REGLES: dict[str, tuple[tuple[re.Pattern[str], str], ...]] = {
         # TF-3015 : un contrôle d écran (`controle:<écran>|<clé>`) se range sous son écran ;
         # TF-3016 : un invariant d affichage (`invariant:<écran>|<id>`) aussi.
         (re.compile(r"^(?:controle|invariant):(?P<v>/[^|\s]*)\|"), "écran {v}"),
+        # TF-3030 à TF-3037 : un geste de famille (`geste:<famille>:<écran>|<clé>`) aussi.
+        (re.compile(r"^geste:[a-z0-9]+:(?P<v>/[^|\s]*)\|"), "écran {v}"),
     ),
     "parcours": (
         (re.compile(_AXES_QUALIF), "parcours {v}"),

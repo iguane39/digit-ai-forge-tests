@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc vert — commandes du jour</title>
+</head>
+<body>
+  <h1>Commandes du jour</h1>
+  <!-- TF-3035 : un état de chargement tant que les données ne sont pas reçues, éteint ensuite. -->
+  <p id="etat-chargement" role="status" aria-busy="true">Chargement des commandes…</p>
+  <table id="table-du-jour"><tbody></tbody></table>
+  <script>
+    fetch('/donnees.json')
+      .then((reponse) => reponse.json())
+      .then((donnees) => {
+        const corps = document.querySelector('#table-du-jour tbody');
+        donnees.commandes.forEach((commande) => {
+          const ligne = corps.insertRow();
+          ligne.insertCell().textContent = commande.plat;
+          ligne.insertCell().textContent = String(commande.quantite);
+        });
+        const etat = document.getElementById('etat-chargement');
+        etat.removeAttribute('aria-busy');
+        etat.textContent = donnees.commandes.length + ' commande(s) reçue(s)';
+      });
+  </script>
+</body>
+</html>

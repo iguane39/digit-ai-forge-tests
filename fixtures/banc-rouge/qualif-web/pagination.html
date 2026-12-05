@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc rouge — commandes page par page</title>
+</head>
+<body>
+  <h1>Commandes page par page</h1>
+  <ul id="liste-commandes"></ul>
+  <nav aria-label="Pagination des commandes">
+    <a id="page-precedente" href="?page=1">Précédent</a>
+    <span id="page-courante" aria-current="page">1</span>
+    <a id="page-suivante" href="?page=2">Suivant</a>
+  </nav>
+  <script>
+    const COMMANDES = [
+      'Commande 1 — Lasagnes', 'Commande 2 — Poke bowl', 'Commande 3 — Tartiflette',
+      'Commande 4 — Couscous', 'Commande 5 — Gratin', 'Commande 6 — Ratatouille',
+    ];
+    // Défaut planté (TF-3031) : le numéro de page de l adresse n est jamais lu ; la page suivante
+    // remontre les trois premières commandes.
+    const liste = document.getElementById('liste-commandes');
+    COMMANDES.slice(0, 3).forEach((texte) => {
+      const li = document.createElement('li');
+      li.textContent = texte;
+      liste.appendChild(li);
+    });
+  </script>
+</body>
+</html>

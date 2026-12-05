@@ -12,6 +12,7 @@ from forge_tests.adaptateurs import (
     dotnet,
     fichiers,
     front,
+    gestes,
     i18n,
     interface,
     migrations,
@@ -83,11 +84,16 @@ REGISTRE = {
     # déclaration (convention du pilot) et, sur commande déclarée, rejoue la recette deux fois sur
     # la même base.
     "recette-rejouable": rejeu,
+    # TF-3030 à TF-3037 (05/12/2026) : 8 familles de gestes du front qu aucun geste en navigateur
+    # n exerçait (inventaire du 02/12/2026). Chacune cherche sa surface sur l instance servie, joue
+    # son geste et constate l effet ; sans surface, la famille sort non exercée, jamais réussie.
+    # Placé APRÈS `controles` : il relit les traces de parcours déjà jouées, sans rejouer la suite.
+    "gestes-familles": gestes,
 }
 
 PANS_ATTENDUS = [
     "front", "interface", "api", "data", "migrations", "batch", "fichiers", "back", "securite",
     "accessibilite", "contraste", "clavier", "visuel", "plancher", "qualif", "prompts", "i18n",
     "workers", "supabase", "parcours-personas", "reglages-plateforme", "controles",
-    "invariants-affichage", "dotnet", "rejeu",
+    "invariants-affichage", "dotnet", "rejeu", "gestes",
 ]

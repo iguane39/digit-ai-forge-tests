@@ -94,8 +94,9 @@ def test_le_verrou_ATTRAPE_la_liste_PERIMEE_du_23_09_2026() -> None:
     # Relue le 02/12/2026 (TF-3015) : `controles`, né ce jour-là, manque aussi.
     # Relue le 02/12/2026 (TF-3016) : `invariants-affichage`, né ce jour-là, manque aussi.
     # Relue le 03/12/2026 (TF-2222, TF-2438) : `dotnet` et `rejeu`, nés ce jour-là, manquent aussi.
+    # Relue le 05/12/2026 (TF-3030 à TF-3037) : `gestes`, né ce jour-là, manque aussi.
     assert manquants == [
-        "clavier", "contraste", "controles", "dotnet", "i18n", "invariants-affichage",
+        "clavier", "contraste", "controles", "dotnet", "gestes", "i18n", "invariants-affichage",
         "parcours-personas", "plancher", "reglages-plateforme", "rejeu", "supabase",
         "workers"
     ], (
@@ -208,8 +209,9 @@ def test_le_verrou_ATTRAPE_l_absence_de_contraste_clavier_plancher_du_02_10_2026
     # Relue le 02/12/2026 (TF-3015) : `controles`, né ce jour-là, manque aussi.
     # Relue le 02/12/2026 (TF-3016) : `invariants-affichage`, né ce jour-là, manque aussi.
     # Relue le 03/12/2026 (TF-2222, TF-2438) : `dotnet` et `rejeu`, nés ce jour-là, manquent aussi.
+    # Relue le 05/12/2026 (TF-3030 à TF-3037) : `gestes`, né ce jour-là, manque aussi.
     assert manquants == [
-        "clavier", "contraste", "controles", "dotnet", "invariants-affichage",
+        "clavier", "contraste", "controles", "dotnet", "gestes", "invariants-affichage",
         "parcours-personas", "plancher", "reglages-plateforme", "rejeu", "supabase",
         "workers"
     ], (

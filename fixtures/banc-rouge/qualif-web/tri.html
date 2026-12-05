@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc rouge — commandes triables</title>
+</head>
+<body>
+  <h1>Commandes triables</h1>
+  <table id="table-tri">
+    <thead>
+      <tr>
+        <th aria-sort="none"><button type="button" id="tri-plat">Plat</button></th>
+        <th aria-sort="none"><button type="button" id="tri-quantite">Quantité</button></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>Poke bowl</td><td>12</td></tr>
+      <tr><td>Lasagnes</td><td>3</td></tr>
+      <tr><td>Tartiflette</td><td>7</td></tr>
+      <tr><td>Couscous</td><td>21</td></tr>
+    </tbody>
+  </table>
+  <script>
+    // Défaut planté (TF-3030) : l indicateur de tri change, les lignes ne bougent jamais.
+    function trier(bouton) {
+      const entete = bouton.parentElement;
+      const sens = entete.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+      document.querySelectorAll('#table-tri th').forEach((th) => th.setAttribute('aria-sort', 'none'));
+      entete.setAttribute('aria-sort', sens);
+    }
+    document.getElementById('tri-plat').addEventListener('click', (e) => trier(e.currentTarget));
+    document.getElementById('tri-quantite').addEventListener('click', (e) => trier(e.currentTarget));
+  </script>
+</body>
+</html>

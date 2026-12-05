@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc rouge — commandes du jour</title>
+</head>
+<body>
+  <h1>Commandes du jour</h1>
+  <!-- Défaut planté (TF-3035) : aucun état de chargement, et la liste se dit vide tant que les
+       données ne sont pas arrivées. -->
+  <p id="etat-liste">Aucune commande enregistrée.</p>
+  <table id="table-du-jour"><tbody></tbody></table>
+  <script>
+    fetch('/donnees.json')
+      .then((reponse) => reponse.json())
+      .then((donnees) => {
+        const corps = document.querySelector('#table-du-jour tbody');
+        donnees.commandes.forEach((commande) => {
+          const ligne = corps.insertRow();
+          ligne.insertCell().textContent = commande.plat;
+          ligne.insertCell().textContent = String(commande.quantite);
+        });
+        document.getElementById('etat-liste').textContent =
+          donnees.commandes.length + ' commande(s) reçue(s)';
+      });
+  </script>
+</body>
+</html>

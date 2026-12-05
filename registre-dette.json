@@ -1390,6 +1390,72 @@
       "statut": "todo"
     },
     {
+      "id": "gestes-familles-001",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : une famille se cherche dans le DOM rendu des écrans visités (racine, routes d amorce, écrans des parcours du produit, puis leurs liens, jusqu au plafond) ; une surface qui n apparaît qu après un geste (fenêtre, onglet replié) ou sur un écran non atteint n est pas trouvée, et la famille sort non exercée, jamais réussie",
+      "statut": "todo"
+    },
+    {
+      "id": "gestes-familles-002",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : hors droits par rôle, les gestes se jouent sous la PREMIÈRE session déclarée ; ce qu un autre rôle voit des sept autres familles n est pas joué",
+      "statut": "todo"
+    },
+    {
+      "id": "gestes-familles-003",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : le tri se juge sur les valeurs RENDUES de la colonne (nombre, date jj/mm/aaaa ou aaaa-mm-jj, sinon texte sans accents ni casse) ; un ordre métier propre au produit (statut, priorité) n est pas reconnu, et une colonne de moins de trois valeurs distinctes n est pas jugée",
+      "statut": "todo"
+    },
+    {
+      "id": "gestes-familles-004",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : la pagination se juge sur les lignes du plus grand tableau ou de la plus longue liste de l écran ; une page suivante qui recharge les mêmes lignes est un constat, l ordre et la complétude des pages ne sont pas jugés",
+      "statut": "todo"
+    },
+    {
+      "id": "gestes-familles-005",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : la double soumission compte les requêtes d écriture (POST, PUT, PATCH, DELETE) qui suivent un double clic sur le bouton d envoi ; un formulaire de connexion, de recherche ou en GET n est pas joué, et un double envoi absorbé par le serveur (idempotence) n est pas vu",
+      "statut": "todo"
+    },
+    {
+      "id": "gestes-familles-006",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : l aller-retour écrit une valeur marquée dans le premier champ de texte, l envoie, puis recharge l écran par une navigation GET ; une donnée créée qui ne s affiche pas sur l écran d envoi n est pas suivie ailleurs, et la valeur écrite reste sur l instance (nommée au rapport)",
+      "statut": "todo"
+    },
+    {
+      "id": "gestes-familles-007",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : les droits par rôle se jouent sur les actions que forge/matrice-droits.json interdit à un rôle (code 401, 403 ou 404) ; un contrôle s y rattache par sa cible statique (méthode et adresse) ou par son libellé, et un contrôle à gestionnaire JavaScript au libellé différent n est pas rattaché",
+      "statut": "todo"
+    },
+    {
+      "id": "gestes-familles-008",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : l état de chargement s observe en retenant les requêtes de données (xhr, fetch) du chargement de l écran ; un écran rendu côté serveur, sans requête de données, n a pas d état de chargement à juger",
+      "statut": "todo"
+    },
+    {
+      "id": "gestes-familles-009",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : l état porté par l adresse se cherche parmi les onglets, listes, liens « ? » ou « # » et boutons à bascule de l écran ; un état gardé ailleurs (stockage local, mémoire) n est pas un défaut, seul un état écrit dans l adresse et non relu au chargement l est",
+      "statut": "todo"
+    },
+    {
+      "id": "gestes-familles-010",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : les formats régionaux se jugent sur les montants (avec devise), les pourcentages et les dates de l écran, contre la langue du document (`html lang`) ; un nombre sans unité n est pas jugé, et une langue hors des tables du pan n est pas jugée",
+      "statut": "todo"
+    },
+    {
+      "id": "gestes-familles-011",
+      "domaine": "gestes-familles",
+      "enonce": "gestes : la lecture des parcours du produit classe chaque geste de la trace par la famille de l élément visé ; le rechargement (e), la session (g) et l attente (h3) ne s y lisent pas",
+      "statut": "todo"
+    },
+    {
       "id": "glossaire-001",
       "domaine": "glossaire",
       "enonce": "glossaire : la JUSTESSE d un fait declare n est pas jugee. Ce module confronte une chaine a un nombre DECLARE par le produit ; si la declaration est fausse, l ecart rendu est faux dans l autre sens. C est un point fixe assume, pas une verite mesuree",
