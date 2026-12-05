@@ -30,20 +30,20 @@ obtenir. Détail : [README de la Factory](https://github.com/iguane39/digit-ai-f
 
 ## Catalogue de services
 
-> Section proposée par la campagne « catalogues » du pilot (2026-08-13) — générée depuis
-> la source unique `catalogues/catalogue.jsonl` du pilot (v1.6.0, challengée état de
-> l'art le 12/08/2026). **prouvé** = preuve exécutée ; *déclaré* = méthode documentée seulement.
+> Section générée par `node catalogues/generer-vues.mjs --forge tests` du pilot, depuis la source unique `catalogues/catalogue.jsonl` (v1.11.0, 2026-11-22). **prouvé** = preuve exécutée ; *déclaré* = méthode documentée seulement.
 
 | Service | Intention (« je veux… ») | Point d'entrée | Statut |
 |---|---|---|---|
 | **Auditer une suite de tests** | savoir ce que mes tests couvrent vraiment et ce qui n'est pas exercé | `uv run python -m forge_tests <racine> --json [--sortie <fichier>]` | prouvé (experimental) |
-| **Générer des cas de tests à adopter et exécuter** | recevoir des cas de tests que j'adopte, j'exécute — ou que je solde motivés (R-40) — sans pollution de mon projet | `uv run python -m forge_tests <racine> --generer <dossier-cas-derives>` | prouvé (experimental) |
-| **Livrables de tests dérivés (cas à adopter et exécuter)** | obtenir cahiers de tests, jeu de données synthétique et dashboard, chacun publiant son **solde** de cas non soldés | `uv run python -m forge_tests <racine> --livrables <dossier-cas-derives>` | prouvé (experimental) |
-| **Tendance et reprise ciblée** | comparer deux audits et ne rejouer que ce qui n'était pas vert | `uv run python -m forge_tests <racine> --precedent <r.json> | --reprendre <r.json>` | prouvé (experimental) |
+| **Générer des cas de tests à adopter et exécuter** | recevoir des cas de tests à adopter et exécuter (solde publié, R-40), sans pollution de mon projet | `uv run python -m forge_tests <racine> --generer <dossier-cas-derives>` | prouvé (experimental) |
+| **Livrables de tests dérivés** | obtenir cahiers de tests, jeu de données synthétique et dashboard | `uv run python -m forge_tests <racine> --livrables <dossier-cas-derives>` | prouvé (experimental) |
+| **Tendance et reprise ciblée** | comparer deux audits et ne rejouer que ce qui n'était pas vert | `uv run python -m forge_tests <racine> --precedent <r.json> \| --reprendre <r.json>` | prouvé (experimental) |
 | **Inventaire sans exécution** | cartographier la surface de test sans rien exécuter | `env FORGE_TESTS_SANS_EXECUTION=1 + CLI` | déclaré (experimental) |
 | **Impact par diff, flaky, propriétés, mutation par risque** | auditer moins mais juste : cibler par diff, isoler les flaky, proposer du property-based | `forge_tests\{impact,flaky,generateur_proprietes}.py · risque.repartir_mutants` | déclaré (experimental) |
-| **Rapport exhaustif test-par-test** | obtenir le verdict et le pourquoi de CHAQUE test, pas seulement un agrégat par pan | `forge_tests
-oyau.py (section essais) + forge_tests\junit.py` | prouvé (experimental) |
+| **Rapport exhaustif test-par-test** | obtenir le verdict et le pourquoi de CHAQUE test, pas seulement un agrégat par pan | `forge_tests\noyau.py (section essais) + forge_tests\junit.py` | prouvé (experimental) |
+| **Juger un catalogue de traductions** | savoir si mes traductions sont COMPLÈTES, si leurs paramètres sont intacts et si mes libellés d'action sont constants — sans attendre un build servi | `forge_tests\catalogue_i18n.py, câblé au pan `i18n` (aucun modèle appelé)` | prouvé (experimental) |
+| **Fabrique de données chargée en base** | obtenir un jeu de données synthétique tiré de mes migrations SQL, qui se charge sans rejet dans une base PostgreSQL | `uv run python -m forge_tests.fabrique_donnees <projet> --sortie <jeu.sql> [--graine N] [--volume N]` | prouvé (experimental) |
+| **Auditer un Worker Cloudflare ou une base Supabase** | savoir quels gestionnaires de mon Worker et quelles tables exposées de ma base mes tests exercent | `uv run python -m forge_tests <racine> --pans workers supabase --json` | prouvé (experimental) |
 | **Prouver la 404 personnalisée par langue (M-9)** | joindre au dossier de MEP la preuve que chaque adresse inconnue rend une 404 du même gabarit, par langue | `uv run python recette/quatre_cent_quatre.py <url-préprod> --prefixes fr,en` | prouvé (experimental) |
 | **Une suite jouée par la chaîne, ou déclarée hors portée (TF-1043)** | savoir si un fichier de suite présent au dépôt est réellement collecté par la chaîne, ou s'il s'est tu en silence | `uv run python -m forge_tests.chaine <racine>` | prouvé (experimental) |
 
