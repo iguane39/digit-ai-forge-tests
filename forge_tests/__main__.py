@@ -10,7 +10,13 @@ import sys
 from pathlib import Path
 
 from forge_tests.adaptateurs import PANS_ATTENDUS, REGISTRE
-from forge_tests.noyau import VARIABLE_PANS_CENTRAUX, RapportRefuse, lire_pans_centraux, rapport
+from forge_tests.noyau import (
+    VARIABLE_PANS_CENTRAUX,
+    RapportRefuse,
+    lire_pans_centraux,
+    rapport,
+    verifier_regle_conjointe_au_lancement,
+)
 
 # Codes de sortie du CDC : 0 conforme · 1 défauts bloquants · 2 refus ou erreur d exécution ·
 # 3 diagnostic partiel (un pan sans adaptateur, non bloquant par décision `s` de la spec).
@@ -51,6 +57,14 @@ def analyser(cible: Path, pans: list[str] | None = None) -> dict:
     # le dossier de run existe ; jamais de création dans un projet audité sans forge/).
     retenus = [(nom, module) for nom, module in REGISTRE.items()
                if pans is None or module.PAN in pans]
+    # TF-3023 — la règle d affichage conjoint ne dépend que des pans demandés : jugée ici, avant le
+    # premier pan, au lieu d après 72 minutes de campagne. Un module qui définit `surface_propre`
+    # est celui qui publie une mutation ; les autres sont tenus pour porteurs de surface.
+    verifier_regle_conjointe_au_lancement(
+        [m.PAN for _, m in retenus if hasattr(m, "surface_propre")],
+        [m.PAN for _, m in retenus
+         if not hasattr(m, "surface_propre") or m.surface_propre(cible)],
+    )
     dossier_run = str(cible / "forge") if (cible / "forge").is_dir() else None
     av = Avancement(dossier_run, unite="pan", raf=[m.PAN for _, m in retenus],
                     libelle=f"audit forge-tests de {cible.name}")

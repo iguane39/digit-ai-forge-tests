@@ -76,7 +76,10 @@ seuil — et nommer chaque élément non exercé plutôt que de produire un tota
 
 **Règle dure** : le score de mutation ne peut jamais être publié seul. Il se calcule sur le
 seul périmètre atteint et flatte d'autant plus que la suite est lacunaire. Un rapport qui
-porterait un score de mutation sans aucune couverture de surface est **refusé** (code 2).
+porterait un score de mutation sans aucune couverture de surface est **refusé** (code 2). Depuis
+TF-3023 le refus tombe **au lancement** quand il ne dépend que des pans demandés : `--pans back`
+seul, sur un projet à paquet, est refusé avant tout pan, avec le pan à ajouter (`api`,
+`interface`). Avant, la campagne tournait 72 min puis le rapport était refusé.
 
 ## Usage
 
@@ -749,6 +752,29 @@ vrai, 10 mutants sur 12 réellement ciblés (pas une comparaison d'une campagne 
 Rien n'a été simulé. **Ce que cela ne tranche pas** : le ciblage reste éteint par défaut — une
 condition tenue une première fois sur un banc n'est pas le passage en défaut, qui reste une
 décision humaine distincte.
+
+## Une suite trop lente pour le délai : régler le délai, ou réduire la suite et le dire (TF-3024)
+
+La suite de référence, jouée avant la première mutation, est bornée par un délai : au moins
+600 s, ou le délai de la suite backend (`FORGE_TESTS_DELAI_BACKEND_S`) s'il est plus grand.
+`FORGE_TESTS_MUTATION_DELAI_S` (secondes, dans `<projet>/.env.forge-tests`) le règle à la valeur
+voulue, pour la suite de référence comme pour chaque mutant. Un délai dépassé rend
+`DELAI_DEPASSE` avec ce réglage nommé : jamais un score de zéro.
+
+**Contournement mesuré le 01/12/2026** (produit dont la suite complète dépassait 600 s, avant que
+le délai ne soit réglable) : écarter la suite la plus lente et demander le ciblage.
+
+```
+PYTEST_ADDOPTS=--ignore=tests/e2e FORGE_TESTS_MUTATION=1 FORGE_TESTS_MUTATION_CIBLAGE=1 \
+  uv run python -m forge_tests <projet> --pans back api
+```
+
+La campagne a abouti : 126 mutants en 100 min, score 0,9603, et 5 survivants coûtaient 45 % du pan.
+**Le score ne vaut alors que pour la suite réduite.** Le rapport le dit : une option de
+`PYTEST_ADDOPTS` qui écarte des tests (`--ignore`, `--ignore-glob`, `--deselect`, `-k`, `-m`) pose
+une ligne « SUITE DE RÉFÉRENCE RÉDUITE » au `non_juge` du pan `back` et la valeur dans
+`mutation.suite_reference_reduite` ; sans réduction, la clé vaut `null`. Régler le délai reste la
+voie qui garde la suite entière.
 
 ## Périmètre de mutation total et inventaire des modules
 

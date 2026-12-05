@@ -32,6 +32,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -648,6 +649,21 @@ def delai_mutant(duree_reference_s: float) -> int:
     if regle is not None:
         return regle
     return max(DELAI_MUTATION_PLANCHER_S, math.ceil(FACTEUR_DELAI_MUTANT * duree_reference_s))
+
+
+# TF-3024 — le contournement mesuré le 01/12/2026 sur un produit dont la suite de référence
+# dépassait le délai : `PYTEST_ADDOPTS=--ignore=tests/e2e` avec
+# `FORGE_TESTS_MUTATION_CIBLAGE=1`. Il aboutit, mais le score ne mesure plus que la suite RÉDUITE :
+# le rapport le dit au lieu de le taire.
+ENV_PYTEST_ADDOPTS = "PYTEST_ADDOPTS"
+_REDUCTION_DE_SUITE = re.compile(r"(?:^|\s)(?:--ignore(?:-glob)?|--deselect|-k|-m)(?:[=\s]|$)")
+
+
+def suite_reduite() -> str | None:
+    """Les options de pytest qui RÉDUISENT la suite de référence (`--ignore`, `--deselect`, `-k`,
+    `-m`), lues dans `PYTEST_ADDOPTS`, ou None. Elles atteignent chaque rejeu de mutant."""
+    options = (os.environ.get(ENV_PYTEST_ADDOPTS) or "").strip()
+    return options if options and _REDUCTION_DE_SUITE.search(options) else None
 
 
 def _duree_lisible(secondes: float) -> str:
@@ -1301,6 +1317,12 @@ def _surface_modules(inventaire: list[dict]) -> dict | None:
     }
 
 
+def surface_propre(cible: Path) -> bool:
+    """Ce pan publiera-t-il sa PROPRE surface sur cette cible ? Seul un outil à racine plate le fait
+    (TF-2173) ; le noyau le lit au lancement pour juger la règle d affichage conjoint (TF-3023)."""
+    return paquet_sources(cible) is None and racine_plate(cible) is not None
+
+
 def analyser(cible: Path) -> SortieAdaptateur:
     # TF-0216 (RT-2, lot COMPTA) : la racine d exécution est DÉCOUVERTE, plus ancrée en dur sur
     # `backend\`. Laisser l ancre ici pendant que `paquet_sources` suit la racine découverte
@@ -1354,6 +1376,14 @@ def analyser(cible: Path) -> SortieAdaptateur:
     par_module = _entier_env("FORGE_TESTS_MUTANTS_PAR_MODULE", _MUTANTS_PAR_MODULE_DEFAUT)
     plafond = _entier_env("FORGE_TESTS_MUTATION_PLAFOND", _PLAFOND_DEFAUT)
     non_juge = list(NON_JUGE)
+    reduction = suite_reduite()
+    if reduction is not None:
+        non_juge.append(
+            f"mutation : SUITE DE RÉFÉRENCE RÉDUITE par {ENV_PYTEST_ADDOPTS}={reduction} "
+            "(TF-3024) — le score mesure ce que la suite réduite tue, pas ce que la suite complète "
+            "tuerait ; les tests écartés ne rejouent aucun mutant, et un survivant peut être tué "
+            "par eux"
+        )
     if plate is not None:
         non_juge.append(
             "mutation : RACINE PLATE (TF-2173) — outil sans paquet `app` ni `src` : "
@@ -1798,6 +1828,7 @@ def analyser(cible: Path) -> SortieAdaptateur:
                 e["module"]: e["score_mutation"] for e in mutes if "score_mutation" in e
             },
             "survivants": [m.id for m in survivants],
+            "suite_reference_reduite": reduction,
             "a_la_demande": {
                 "regle": "campagne a la demande (decision humaine du 01/09/2026)",
                 "demandee_par": "FORGE_TESTS_MUTATION",

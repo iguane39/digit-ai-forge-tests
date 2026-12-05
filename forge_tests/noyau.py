@@ -392,6 +392,25 @@ def verifier_regle_conjointe(sorties: list[SortieAdaptateur]) -> None:
         )
 
 
+def verifier_regle_conjointe_au_lancement(
+    porteurs_mutation: list[str], porteurs_surface: list[str]
+) -> None:
+    """La règle d affichage conjoint, jugée AVANT le premier pan (TF-3023).
+
+    Elle ne dépend que des pans demandés : le 01/12/2026, `--pans back` avec la mutation demandée a
+    tourné 72 minutes avant que `verifier_regle_conjointe` refuse le rapport. Les listes portent
+    les pans RETENUS qui publieront une mutation, et ceux qui peuvent publier une surface. Un pan
+    retenu qui rendrait SKIP sans surface reste jugé en fin d audit, par la règle d origine.
+    """
+    if porteurs_mutation and not porteurs_surface:
+        raise RapportRefuse(
+            f"score de mutation demandé (pan {', '.join(porteurs_mutation)}) sans aucun pan retenu "
+            "qui mesure une couverture de surface : rapport refusé AVANT le lancement, la "
+            "campagne n a pas tourné. Ajouter à `--pans` un pan qui publie une surface, par "
+            "exemple `api` ou `interface` (règle d affichage conjoint)"
+        )
+
+
 POUR_COUVRIR_DEFAUT = (
     "écrire l adaptateur du pan, ou fournir au projet la convention qu il attend — voir "
     "« Contrat du projet audité » au README"
