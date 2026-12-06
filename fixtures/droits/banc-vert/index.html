@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Banc vert — commandes selon le rôle</title>
+</head>
+<body>
+  <h1>Commandes du service</h1>
+  <p id="session"></p>
+  <ul>
+    <li>Commande 1 — Lasagnes
+      <button type="button" id="supprimer-1">Supprimer</button>
+      <button type="button" id="archiver-1">Archiver</button>
+    </li>
+  </ul>
+  <p id="retour" role="status"></p>
+  <script>
+    // La session est le cookie `session` posé par l'état de session du rôle ; le serveur la lit aussi.
+    const role = (document.cookie.match(/(?:^|; )session=([^;]*)/) || [])[1] || 'anonyme';
+    document.getElementById('session').textContent = 'Session : ' + role;
+    // Banc vert : les deux actions que la matrice interdit au lecteur ne lui sont pas montrées.
+    if (role !== 'admin') {
+      document.getElementById('supprimer-1').remove();
+      document.getElementById('archiver-1').remove();
+    }
+    function appeler(methode, chemin, bouton) {
+      fetch(chemin, {method: methode, credentials: 'same-origin'}).then((reponse) => {
+        document.getElementById('retour').textContent = bouton + ' : ' + reponse.status;
+      });
+    }
+    const supprimer = document.getElementById('supprimer-1');
+    if (supprimer) supprimer.addEventListener('click', () => appeler('DELETE', '/api/commandes/1', 'Supprimer'));
+    const archiver = document.getElementById('archiver-1');
+    if (archiver) archiver.addEventListener('click', () => appeler('POST', '/api/commandes/1/archive', 'Archiver'));
+  </script>
+</body>
+</html>

@@ -2073,6 +2073,8 @@ la responsabilité du projet audité, pas du framework. Les défauts plantés c�
 vers une page absente (404), trace d'exception rendue dans une page qui répond 200, page sans
 aucun marqueur de contenu, erreur console au chargement, bouton sans le moindre écouteur.
 
+La famille g du pan `gestes` (droits par rôle, H-28 du corpus, TF-3034) exige deux sessions étiquetées et une matrice des droits, que le pan `qualif` lirait aussi : la recette la joue donc dans une **seconde passe du seul pan `gestes`**, sur `fixtures/droits/banc-rouge/` et `fixtures/droits/banc-vert/` (deux états de session par cookie, `fixtures/droits/matrice-droits.json` copiée dans un projet jetable, un serveur qui répond aux écritures selon le cookie), puis joint ses constats au rapport du banc. Au rouge, le lecteur voit « Supprimer », que la matrice lui interdit, et son clic aboutit (200) : un constat `action-interdite-au-role-accomplie`, et « Archiver », cachée au lecteur, n'en donne aucun. Au vert, aucune action interdite n'est montrée, et la recette exige que la famille y soit **exercée** et passe : un vert où elle serait `SKIP` ne prouverait rien. Les bancs eux-mêmes ne portent ni matrice ni session : ce que `qualif` y mesure ne change pas.
+
 Elle ajoute six vérifications **sur pièces**, pour des mécanismes qu'aucun banc ne peut
 exercer : le lecteur SQL (`;` dans un commentaire, en fin de ligne commentée, dans un bloc,
 dans un littéral — RT-8) ; la qualification des non-testables (variable absente citée par une

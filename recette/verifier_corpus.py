@@ -150,9 +150,10 @@ CORPUS = [
     # TF-3030 à TF-3037 — le pan `gestes` joue en navigateur, sur les pages servies `qualif-web/`,
     # un geste par famille de tests du front. Le banc rouge porte un défaut par famille, le banc
     # vert le geste réussi. Les préfixes distinguent les familles : un seul `geste:` ferait passer
-    # les sept pour couvertes dès que l une sort. La famille g (droits par rôle) n a pas d entrée :
-    # elle exige deux sessions étiquetées et une matrice des droits, que le pan `qualif` des bancs
-    # lirait aussi ; elle est prouvée par sa paire dans `tests/test_tf_3030_3037_*`.
+    # les sept pour couvertes dès que l une sort. La famille g (droits par rôle, H-28) exige deux
+    # sessions étiquetées et une matrice des droits, que le pan `qualif` des bancs lirait aussi :
+    # elle se joue donc à part, sur `fixtures/droits/`, dans une seconde passe du seul pan
+    # `gestes` (`analyser_droits`) dont les constats sont joints au rapport du banc (TF-3034).
     ("H-21", "gestes", "tri de colonne qui ne trie pas", ("geste:a3:",),
      (noms_de_classes.TRI_SANS_EFFET,)),
     ("H-22", "gestes", "page suivante qui remontre les memes lignes", ("geste:a4:",),
@@ -167,6 +168,8 @@ CORPUS = [
      (noms_de_classes.ETAT_D_ADRESSE_NON_RELU,)),
     ("H-27", "gestes", "montants restes en francais apres le passage en anglais", ("geste:i3:",),
      (noms_de_classes.FORMAT_CONTRAIRE_A_LA_LANGUE,)),
+    ("H-28", "gestes", "action interdite au role montree a ce role et dont le clic aboutit",
+     ("geste:g:",), (noms_de_classes.ACTION_INTERDITE_ACCOMPLIE,)),
 ]
 
 # RT-8 — le lecteur SQL, verifie sur pieces. Ces cas ne passent par aucun banc : ils portent
@@ -220,7 +223,7 @@ class _ServeurMuet(http.server.SimpleHTTPRequestHandler):
 
 
 @contextlib.contextmanager
-def servir(dossier: Path):
+def servir(dossier: Path, gestionnaire: type = _ServeurMuet):
     """Sert `dossier` en HTTP sur un port libre — l instance SERVIE que le pan qualif exige.
 
     Le pan qualif juge une application EN SERVICE : il ne peut donc pas être exercé par un banc
@@ -230,7 +233,7 @@ def servir(dossier: Path):
     sont réels — seul le PEUPLEMENT est écrit en dur dans les pages du banc, car peupler une
     application est la responsabilité du projet audité, pas du framework.
     """
-    fabrique = functools.partial(_ServeurMuet, directory=str(dossier))
+    fabrique = functools.partial(gestionnaire, directory=str(dossier))
     serveur = socketserver.ThreadingTCPServer(("127.0.0.1", 0), fabrique)
     serveur.daemon_threads = True
     threading.Thread(target=serveur.serve_forever, daemon=True).start()
@@ -276,7 +279,9 @@ def analyser_servi(banc: Path) -> dict:
         # ne coûte rien, et c est le mot de l OPÉRATEUR de la recette, scopé au temps de l analyse.
         os.environ["FORGE_TESTS_GESTES_ECRITURE"] = "1"
         try:
-            return analyser(banc)
+            rapport = analyser(banc)
+            joindre_droits(rapport, banc)
+            return rapport
         finally:
             os.environ.pop("FORGE_TESTS_QUALIF_URL", None)
             os.environ.pop("FORGE_TESTS_PLAYWRIGHT_TRACE", None)
@@ -285,6 +290,104 @@ def analyser_servi(banc: Path) -> dict:
                 os.environ.pop("FORGE_TESTS_MUTATION", None)
             else:
                 os.environ["FORGE_TESTS_MUTATION"] = mutation_avant
+
+
+# --- Famille g (droits par rôle), au banc : TF-3034 ---------------------------------------------
+DROITS = RACINE / "fixtures" / "droits"
+
+#: Le serveur du banc VERT refuse (403) ce que la matrice interdit au lecteur ; celui du banc ROUGE
+#: l accepte (200), c est ce qui fait ABOUTIR le clic du défaut planté.
+GARDE_SERVEUR = {"banc-rouge": False, "banc-vert": True}
+
+
+class _ServeurDroits(_ServeurMuet):
+    """Une instance qui répond aux écritures de la matrice selon le cookie `session` du rôle."""
+
+    garde = False
+
+    def _ecrire(self) -> None:
+        import http.cookies
+
+        chemin = self.path.split("?")[0]
+        cookies = http.cookies.SimpleCookie(self.headers.get("Cookie", ""))
+        role = cookies["session"].value if "session" in cookies else "anonyme"
+        if not re.fullmatch(r"/api/commandes/\d+(/archive)?", chemin):
+            code = 404
+        elif self.garde and role != "admin":
+            code = 403
+        else:
+            code = 200
+        self.send_response(code)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_DELETE = _ecrire
+    do_POST = _ecrire
+
+
+@contextlib.contextmanager
+def _environnement(**valeurs: str):
+    """Pose des variables d environnement le temps d un bloc, et rend les précédentes."""
+    avant = {cle: os.environ.get(cle) for cle in valeurs}
+    os.environ.update(valeurs)
+    try:
+        yield
+    finally:
+        for cle, ancienne in avant.items():
+            if ancienne is None:
+                os.environ.pop(cle, None)
+            else:
+                os.environ[cle] = ancienne
+
+
+def analyser_droits(nom_banc: str):
+    """Le pan `gestes` seul, sous les deux sessions étiquetées et la matrice des droits du banc.
+
+    Deux sessions et une matrice changeraient ce que le pan `qualif` mesure sur le banc (couverture
+    par rôle, contrôles de la matrice) : la seconde passe ne joue donc QUE `gestes`, sur ses propres
+    pages (`fixtures/droits/<banc>/`), dans un projet jetable qui ne porte que la matrice. Les
+    variables ne vivent que le temps de la passe : la première passe, jouée avant, ne les voit pas.
+    """
+    import shutil
+    import tempfile
+
+    from forge_tests.adaptateurs import gestes
+
+    gestionnaire = type(
+        "ServeurDroits", (_ServeurDroits,), {"garde": GARDE_SERVEUR.get(nom_banc, False)}
+    )
+    with tempfile.TemporaryDirectory() as temporaire:
+        projet = Path(temporaire) / "projet"
+        (projet / "forge").mkdir(parents=True)
+        shutil.copyfile(DROITS / "matrice-droits.json", projet / "forge" / "matrice-droits.json")
+        with servir(DROITS / nom_banc, gestionnaire) as url:
+            sessions = ",".join(
+                f"{role}={DROITS / 'sessions' / (role + '.json')}" for role in ("admin", "lecteur")
+            )
+            with _environnement(
+                FORGE_TESTS_QUALIF_URL=url,
+                FORGE_TESTS_QUALIF_STORAGE_STATES=sessions,
+                FORGE_TESTS_GESTES_ECRITURE="1",
+            ):
+                return gestes.analyser(projet)
+
+
+def joindre_droits(rapport: dict, banc: Path) -> None:
+    """Joint au rapport du banc les constats de la famille g, jouée à part (H-28).
+
+    `droits_par_role` porte la lecture de la famille (exercée ou non, verdict, motif) : un banc
+    vert dont la famille ne serait pas jouée passerait pour propre sans rien prouver.
+    """
+    from dataclasses import asdict
+
+    if not (DROITS / banc.name).is_dir():
+        return
+    sortie = analyser_droits(banc.name)
+    rapport["droits_par_role"] = ((sortie.surface or {}).get("familles") or {}).get("g")
+    rapport["droits_par_role_verdict"] = sortie.verdict
+    rapport["findings"].extend({**asdict(f), "pan": sortie.pan} for f in sortie.findings)
+    if any(f.severite == "bloquant" for f in sortie.findings):
+        rapport["verdict"] = "FAIL"
 
 
 def verifier_divergences() -> int:
@@ -2089,10 +2192,49 @@ def verifier_corpus_des_bancs(
         f"  G-1 sources   : {empreintes} fichier(s) empreinte(s) "
         + ("— AUCUN altere par l audit" if not alteres else f"— ALTERES : {', '.join(alteres)}")
     )
+    jeu_droits = lecture_droits(rouge, vert)
+    for ligne in jeu_droits[1]:
+        print(ligne)
     # Les défauts NON MESURABLES ne comptent pas comme échecs : ce serait rendre un verdict sur une
     # mesure qui n a pas eu lieu. C est le verdict d ENSEMBLE qui est suspendu (voir `verdict_s01`),
     # pas cette section qui accuse à leur place.
-    return (len(CORPUS) - len(suspendus) - detectes) + len(bloquants_vert) + len(alteres)
+    return (
+        (len(CORPUS) - len(suspendus) - detectes) + len(bloquants_vert) + len(alteres)
+        + jeu_droits[0]
+    )
+
+
+def lecture_droits(rouge: dict, vert: dict) -> tuple[int, list[str]]:
+    """(échecs, lignes) — la famille g est-elle JOUÉE aux deux bancs, pas seulement muette au vert ?
+
+    TF-3034. Un banc vert dont la famille serait `SKIP` (matrice illisible, une seule session)
+    passerait pour propre sans rien prouver : le vert doit l exercer et la voir PASSER, le rouge
+    doit l exercer aussi (H-28 apparie le défaut, cette lecture exige que la famille ait joué).
+    """
+    lignes: list[str] = []
+    echecs = 0
+    for nom, rapport, attendu in (("ROUGE", rouge, "FAIL"), ("VERT", vert, "PASS")):
+        if "droits_par_role" not in rapport:
+            # Un rapport que `joindre_droits` n a pas touché : le banc n a pas de pages de droits,
+            # et H-28 sort alors [MANQUE] au rouge — la lecture n ajoute pas un second échec.
+            lignes.append(f"  famille g {nom:<5}: non lue (aucune seconde passe jointe au rapport)")
+            continue
+        famille = rapport["droits_par_role"]
+        if not famille:
+            echecs += 1
+            lignes.append(
+                f"  famille g {nom:<5}: NON JOUEE — {rapport.get('droits_par_role_verdict')}"
+                " (aucune lecture de la famille au rapport du banc)"
+            )
+            continue
+        juste = famille["statut"] == "exercee" and famille["verdict"] == attendu
+        echecs += not juste
+        lignes.append(
+            f"  famille g {nom:<5}: {famille['statut']} / {famille['verdict']} "
+            f"(attendu exercee / {attendu}) — {famille['motif']}"
+            + ("" if juste else "  [ECART]")
+        )
+    return echecs, lignes
 
 
 # --- Sections de la recette --------------------------------------------------------------------
