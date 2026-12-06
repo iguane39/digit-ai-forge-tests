@@ -6,6 +6,8 @@ import argparse
 import datetime as _dt
 import json
 import os
+import re
+import string
 import sys
 from pathlib import Path
 
@@ -352,14 +354,70 @@ def _forcer_utf8() -> None:
             reconfigurer(encoding="utf-8", errors="replace")
 
 
-def _publier(texte: str, sortie: Path | None) -> None:
-    """Écrit le rapport sur stdout et, si demandé, à l identique dans un fichier."""
+def _du_jour(chemin: Path) -> bool:
+    """Le fichier existe et a été écrit aujourd hui (date locale, comme `_jour_du_rapport`)."""
+    return chemin.is_file() and _dt.date.fromtimestamp(chemin.stat().st_mtime) == _dt.date.today()
+
+
+def _nom_suivant(sortie: Path) -> Path | None:
+    """Premier nom libre après `sortie`, au suffixe de lettre du pilot (TF-3087).
+
+    `rapport-20261205.json` -> `rapport-20261205b.json` -> `...c.json` ; un nom sans date reçoit
+    `-b` (`rapport.json` -> `rapport-b.json`). None quand b à z sont pris.
+    """
+    trouve = re.fullmatch(r"(.*\d{8})([a-z]?)", sortie.stem)
+    base, lettre, separateur = (
+        (trouve.group(1), trouve.group(2) or "a", "") if trouve else (sortie.stem, "a", "-")
+    )
+    for suivante in string.ascii_lowercase[string.ascii_lowercase.index(lettre) + 1:]:
+        candidat = sortie.with_name(f"{base}{separateur}{suivante}{sortie.suffix}")
+        if not candidat.exists():
+            return candidat
+    return None
+
+
+def _ecrire_sans_ecraser(texte: str, sortie: Path) -> Path:
+    """Écrit `sortie`, sauf si un rapport du jour s y trouve : alors le nom libre suivant.
+
+    TF-3087 — deux sessions d un même produit ont écrit chacune `rapport-20261205.json`. Le
+    refus au lancement (voir `main`) ne voit pas le fichier qui apparaît PENDANT la mesure ; la
+    création exclusive le voit, et une mesure de plusieurs dizaines de minutes ne se jette pas :
+    elle s écrit sous le nom suivant, dit sur stderr, sans rien remplacer. Un rapport d un autre
+    jour se remplace comme avant.
+    """
+    sortie.parent.mkdir(parents=True, exist_ok=True)
+    cible = sortie
+    while True:
+        try:
+            with cible.open("x", encoding="utf-8") as fichier:
+                fichier.write(texte + "\n")
+            break
+        except FileExistsError:
+            if not _du_jour(cible):
+                cible.write_text(texte + "\n", encoding="utf-8")
+                break
+            suivant = _nom_suivant(cible)
+            if suivant is None:
+                raise
+            cible = suivant
+    if cible != sortie:
+        print(
+            f"[TF-3087] {sortie} existe et date d aujourd hui : rapport écrit dans {cible}, "
+            "le fichier existant est intact.",
+            file=sys.stderr,
+        )
+    return cible
+
+
+def _publier(texte: str, sortie: Path | None) -> Path | None:
+    """Écrit le rapport sur stdout et, si demandé, à l identique dans un fichier.
+
+    Rend le chemin réellement écrit (`_ecrire_sans_ecraser` peut en changer le nom).
+    """
     print(texte)
     if sortie is None:
-        return
-    sortie = sortie.resolve()
-    sortie.parent.mkdir(parents=True, exist_ok=True)
-    sortie.write_text(texte + "\n", encoding="utf-8")
+        return None
+    return _ecrire_sans_ecraser(texte, sortie.resolve())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -469,6 +527,20 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--depuis ne mesure rien : il ne se combine ni a --reprendre ni a --generer")
     if args.depuis is not None and args.sans_dashboard and args.livrables is None:
         parser.error("--depuis sans dashboard ni --livrables ne produirait rien")
+    # TF-3087 — un rapport du jour ne s écrase pas : refus AVANT la mesure, qui coûte des dizaines
+    # de minutes, avec le nom libre suivant. `--depuis` ne publie aucun rapport : `--sortie` n y
+    # sert pas.
+    if args.depuis is None and args.sortie is not None and _du_jour(args.sortie.resolve()):
+        suivant = _nom_suivant(args.sortie.resolve())
+        parser.error(
+            f"--sortie {args.sortie} : ce fichier existe et date d aujourd hui, il n est pas "
+            "écrasé (TF-3087 : deux sessions écrivaient le même rapport). "
+            + (
+                f"Relancer avec --sortie {suivant.name}, ou supprimer le fichier pour le remplacer."
+                if suivant
+                else "Supprimer le fichier pour le remplacer, ou choisir un autre nom."
+            )
+        )
     if args.python is not None:
         # TF-2173 — résolu ICI et posé dans l environnement : `charger_env` ne surcharge jamais
         # une variable déjà posée, donc `--python` prime sur les deux fichiers du projet. Un nom nu
@@ -615,10 +687,10 @@ def main(argv: list[str] | None = None) -> int:
     # échouerait (référentiel d exigences introuvable, dossier interdit par G-1) emporterait
     # avec elle la mesure entière. La mesure est le fait ; les livrables en sont une vue.
     texte = json.dumps(rap, ensure_ascii=False, indent=2) if args.json else _resume(rap)
-    _publier(texte, args.sortie)
+    ecrit = _publier(texte, args.sortie)
 
     code_livrables = _produire_livrables(
-        args, rap, rapport_nom=(args.sortie.name if args.sortie else None)
+        args, rap, rapport_nom=(ecrit.name if ecrit else None)
     )
     if code_livrables is not None:
         return code_livrables
