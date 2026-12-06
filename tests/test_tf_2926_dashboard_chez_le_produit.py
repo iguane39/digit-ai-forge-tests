@@ -48,7 +48,7 @@ def projet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (cible / "app").mkdir(parents=True)
     (cible / "app" / "main.py").write_text("X = 1\n", encoding="utf-8")
     monkeypatch.setattr(cli, "analyser", lambda c, pans=None: dict(_RAPPORT_VERT))
-    monkeypatch.setattr("forge_tests.declarations.appliquer", lambda rapport, cible: None)
+    monkeypatch.setattr("forge_tests.declarations.appliquer", lambda rapport, cible, **_: None)
     monkeypatch.setenv("FORGE_TESTS_PRODUIT", "Produit-99")
     return cible
 

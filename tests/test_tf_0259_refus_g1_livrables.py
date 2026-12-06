@@ -54,7 +54,7 @@ def projet(tmp_path, monkeypatch):
     (cible / "app" / "main.py").write_text("X = 1\n", encoding="utf-8")
     monkeypatch.setattr(cli, "analyser", lambda c, pans=None: dict(_RAPPORT_VERT))
     monkeypatch.setattr(
-        "forge_tests.declarations.appliquer", lambda rapport, cible: None
+        "forge_tests.declarations.appliquer", lambda rapport, cible, **_: None
     )
     return cible
 

@@ -624,16 +624,17 @@ def main(argv: list[str] | None = None) -> int:
         # RT-18 — point d application UNIQUE des déclarations du projet, APRÈS la fusion de
         # `--reprendre` comme après un audit complet : le rapport publié et les livrables qui
         # en dérivent lisent donc le même décompte. Lecture seule chez l audité (G-1).
+        from forge_tests import nouveaute
         from forge_tests.declarations import appliquer as appliquer_declarations
 
-        appliquer_declarations(rap, args.cible.resolve())
-        # TF-2862 — la nouveauté de chaque constat se DATE : par la règle (fichier inchangé depuis
-        # le rapport précédent) ou par le code. Sans rapport précédent, la section le dit.
-        from forge_tests import nouveaute
-
+        # TF-3011 — le rapport précédent est lu AVANT les déclarations : l'empreinte qu'il a
+        # publiée ancre celles qui n'en portent pas.
         precedent_rapport, precedent_fichier, precedent_refus = nouveaute.lire_precedent(
             args.precedent, args.reprendre
         )
+        appliquer_declarations(rap, args.cible.resolve(), precedent=precedent_rapport)
+        # TF-2862 — la nouveauté de chaque constat se DATE : par la règle (fichier inchangé depuis
+        # le rapport précédent) ou par le code. Sans rapport précédent, la section le dit.
         nouveaute.dater(
             rap, args.cible.resolve(), precedent_rapport, precedent_fichier, refus=precedent_refus
         )

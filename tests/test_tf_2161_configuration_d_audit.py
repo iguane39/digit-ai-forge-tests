@@ -286,7 +286,7 @@ def test_la_cli_declare_sur_stderr_la_cle_de_secret_ecartee(
         "essais": {"cas": [], "totaux": {}, "signales": [], "fourni": False}, "verdict": "PASS",
     }
     monkeypatch.setattr(cli, "analyser", lambda c, pans=None: dict(rapport))
-    monkeypatch.setattr("forge_tests.declarations.appliquer", lambda r, c: None)
+    monkeypatch.setattr("forge_tests.declarations.appliquer", lambda r, c, **_: None)
     assert cli.main([str(projet), "--json"]) == 0
     sortie = capsys.readouterr()
     assert "[TF-2161] FORGE_TESTS_PASSWORD" in sortie.err

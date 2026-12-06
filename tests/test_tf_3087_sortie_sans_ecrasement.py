@@ -66,7 +66,7 @@ def projet(tmp_path, monkeypatch, appels):
         return dict(_RAPPORT_VERT)
 
     monkeypatch.setattr(cli, "analyser", mesure)
-    monkeypatch.setattr("forge_tests.declarations.appliquer", lambda rapport, cible: None)
+    monkeypatch.setattr("forge_tests.declarations.appliquer", lambda rapport, cible, **_: None)
     return cible
 
 

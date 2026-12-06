@@ -117,6 +117,8 @@ Un constat bloquant qui apparaît d'une passe à l'autre sans que le fichier ait
 
 La date du rapport précédent est son champ `genere_le` (écrit par chaque rapport depuis TF-2862), à défaut la date de son fichier, et la section le dit. « Nouveau par la règle » est une **inférence** (aucun oracle ne publie la version de sa règle) : la limite est au registre de dette. Le rapport lisible porte une ligne de synthèse et nomme jusqu'à dix constats nouveaux par la règle.
 
+Un constat dont la ligne a bougé entre les deux rapports n'est pas neuf (TF-3011) : il se retrouve par fichier, règle et texte du message, départagé par l'empreinte du texte de sa ligne, que chaque constat publie (`nouveaute.empreinte_ligne`). Une déclaration de `forge/constats-contestes.jsonl` écrite sans `texte` ni `empreinte` reprend de même l'empreinte que le rapport précédent a publiée pour la ligne qu'il lui a servie : elle suit son constat à travers les déplacements, et le rapport la nomme (`declarations.epinglees`, `ancrage` `empreinte-du-rapport-precedent`) avec la ligne à recopier pour ne plus dépendre du rapport précédent. Un rapport précédent qui n'a pas servi la déclaration n'ancre rien, et une ligne réécrite ne se suit pas.
+
 Dans le même retour, le pan `securite` ne classe plus **bloquant** un constat `incomplete-sanitization` dont la ligne est un `replace` dont le résultat part à `parseFloat`, `parseInt` ou `Number` : on y convertit, on n'assainit pas. Le constat reste signalé (identifiant inchangé), son reclassement se dit au `non_juge`, et un `replace` dont le résultat ne part pas à une conversion reste bloquant.
 
 ### Codes de sortie

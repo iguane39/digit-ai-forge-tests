@@ -284,7 +284,7 @@ def cli_fige(monkeypatch: pytest.MonkeyPatch):
             cli, "analyser",
             lambda c, pans=None: {**_RAPPORT_CLI, "findings": json.loads(json.dumps(findings))},
         )
-        monkeypatch.setattr("forge_tests.declarations.appliquer", lambda rapport, cible: None)
+        monkeypatch.setattr("forge_tests.declarations.appliquer", lambda rapport, cible, **_: None)
     return installer
 
 
