@@ -1082,8 +1082,12 @@ portée — l'instruction serait coupée au mauvais endroit.
   « PRÉREQUIS ABSENT » et ne prononce pas S-01 (code 3) ; elle ne le déclare plus « NON TENU ».
   La commande ne refait pas que ce qui manque : un `dist` plus ancien que la plus récente
   des sources du front (fichiers suivis par git sous `frontend/`, hors `dist` et `node_modules`), ou
-  un `node_modules` plus ancien que `package-lock.json`, est rejoué, avec les deux dates dites. La
-  comparaison porte sur la date de modification des fichiers sur le disque.
+  un `node_modules` plus ancien que `package-lock.json`, ou un `backend/.venv` plus ancien que
+  `uv.lock` (TF-3104), est rejoué, avec les deux dates dites. La comparaison porte sur la date de
+  modification des fichiers sur le disque. La recette lit la même péremption : un préalable périmé
+  l'arrête avant tout banc, avec le produit, ses deux dates et la commande, code 3 comme un
+  préalable absent ; une sélection de sections sans banc (`unitaire`, `lint`, `dette`) n'est pas
+  concernée.
 
 **Dans le projet ANALYSÉ**
 

@@ -55,13 +55,15 @@ class Etape:
     argv: tuple[str, ...]
     produit: Path
     #: Ce dont le produit dérive, pour juger qu'il est PÉRIMÉ : `SOURCES` (fichiers suivis
-    #: par git sous `frontend/`), `VERROU` (`package-lock.json`), ou vide (jamais périmé).
+    #: par git sous `frontend/`), `VERROU` (`package-lock.json`), `VERROU_UV` (`uv.lock`, que
+    #: `uv sync --frozen` lit), ou vide (jamais périmé).
     depend_de: str = ""
 
 
 #: Valeurs de `Etape.depend_de`.
 SOURCES = "sources"
 VERROU = "verrou"
+VERROU_UV = "verrou-uv"
 
 #: Dossiers que `npm` écrit lui-même : jamais une source d'un build.
 _PRODUITS_DU_FRONT = ("dist", "node_modules")
@@ -75,7 +77,7 @@ def etapes(racine: Path = RACINE) -> list[Etape]:
         back, front = dossier / "backend", dossier / "frontend"
         sortie += [
             Etape(f"{banc} : environnement Python des essais", back,
-                  ("uv", "sync", "--frozen", "--offline"), back / ".venv"),
+                  ("uv", "sync", "--frozen", "--offline"), back / ".venv", VERROU_UV),
             Etape(f"{banc} : dépendances du front", front,
                   ("npm", "ci", "--offline"), front / "node_modules", VERROU),
             Etape(f"{banc} : build du front", front, ("npm", "run", "build"), front / "dist",
@@ -157,6 +159,29 @@ def _date_des_dependances(node_modules: Path) -> float | None:
     return contenu[1] if contenu else None
 
 
+def _date_de_l_environnement(venv: Path) -> float | None:
+    """La date de la dernière synchronisation de `.venv` : le plus récent de `.venv`, de son
+    `pyvenv.cfg` (écrit à la création) et de ses `site-packages` (écrits à chaque installation).
+
+    `uv sync` sur un environnement déjà conforme n'écrit RIEN (mesuré le 06/12/2026 : « Checked 34
+    packages », aucune date ne bouge) : `preparer` pose donc la date de `.venv` après chaque
+    synchronisation réussie, voir `_marquer_synchronise`.
+    """
+    contenu = _plus_recent([venv, venv / "pyvenv.cfg", venv / "Lib" / "site-packages",
+                            *venv.glob("lib/python*/site-packages")])
+    return contenu[1] if contenu else None
+
+
+def _marquer_synchronise(etape: Etape) -> None:
+    """Date `.venv` de maintenant après un `uv sync` réussi : il est conforme au verrou.
+
+    Sans cela, un verrou ré-écrit à l'identique (un `git checkout`) rendrait `.venv` périmé pour
+    toujours : `uv sync` ne touche rien et la préparation échouerait à chaque appel.
+    """
+    if etape.depend_de == VERROU_UV:
+        os.utime(etape.produit)
+
+
 def perime(etape: Etape) -> str | None:
     """La raison pour laquelle le produit de `etape`, présent, est plus ancien que ses sources.
 
@@ -168,6 +193,9 @@ def perime(etape: Etape) -> str | None:
     if etape.depend_de == SOURCES:
         source = _plus_recent(_sources_du_front(etape.dossier))
         date_produit = _date_du_build(etape.produit)
+    elif etape.depend_de == VERROU_UV:
+        source = _plus_recent([etape.dossier / "uv.lock"])
+        date_produit = _date_de_l_environnement(etape.produit)
     else:
         source = _plus_recent([etape.dossier / "package-lock.json"])
         date_produit = _date_des_dependances(etape.produit)
@@ -186,6 +214,24 @@ def a_preparer(racine: Path = RACINE) -> list[tuple[Etape, str]]:
         elif (raison := perime(etape)) is not None:
             sortie.append((etape, raison))
     return sortie
+
+
+def prerequis_perimes(racine: Path = RACINE) -> list[tuple[Etape, str]]:
+    """Les étapes dont le produit, présent, est plus ancien que ses sources, avec leur raison.
+
+    Le jugement de `a_preparer`, sans les produits absents : la recette (`verifier_corpus.py`) et
+    `--verifier` lisent ainsi la même péremption que la préparation, sans la recalculer.
+    """
+    return [(etape, raison) for etape, raison in a_preparer(racine) if raison != "absent"]
+
+
+def lignes_prerequis_perimes(perimes: Sequence[tuple[Etape, str]]) -> list[str]:
+    """Les lignes que la recette et `--verifier` impriment : produit, deux dates, LA commande."""
+    lignes = [f"  PRÉREQUIS PÉRIMÉ — {len(perimes)} élément(s) plus anciens que leurs sources :"]
+    for etape, raison in perimes:
+        lignes.append(f"             -> {etape.libelle} : {raison}")
+    lignes.append(f"  Les refaire, hors ligne, depuis la racine du dépôt : {COMMANDE}")
+    return lignes
 
 
 def lignes_prerequis_absents(absents: Sequence[Etape], racine: Path = RACINE) -> list[str]:
@@ -281,6 +327,7 @@ def preparer(
         if not etape.produit.is_dir():
             print(f"ÉCHEC — « {etape.libelle} » : code 0 mais {etape.produit} reste absent")
             return 1
+        _marquer_synchronise(etape)
         if (encore := perime(etape)) is not None:
             # Un build « réussi » qui laisse le produit périmé rejouerait à chaque appel : se dit.
             print(f"ÉCHEC — « {etape.libelle} » : code 0 mais {encore}")
@@ -302,7 +349,7 @@ def main(argv: Sequence[str] | None = None, racine: Path = RACINE) -> int:
     args = parser.parse_args(argv)
     if args.verifier:
         absents = prerequis_absents(racine)
-        perimes = [(etape, raison) for etape, raison in a_preparer(racine) if raison != "absent"]
+        perimes = prerequis_perimes(racine)
         if not absents and not perimes:
             print("arbre prêt : aucun préalable absent ni périmé")
             return 0
@@ -310,11 +357,8 @@ def main(argv: Sequence[str] | None = None, racine: Path = RACINE) -> int:
             for ligne in lignes_prerequis_absents(absents, racine):
                 print(ligne)
         if perimes:
-            print(f"  PRÉREQUIS PÉRIMÉ — {len(perimes)} élément(s) plus anciens que leurs "
-                  "sources :")
-            for etape, raison in perimes:
-                print(f"             -> {etape.libelle} : {raison}")
-            print(f"  Les refaire, hors ligne, depuis la racine du dépôt : {COMMANDE}")
+            for ligne in lignes_prerequis_perimes(perimes):
+                print(ligne)
         return 3
     return preparer(racine)
 

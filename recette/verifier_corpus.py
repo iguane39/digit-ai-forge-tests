@@ -2401,6 +2401,19 @@ def main(argv: list[str] | None = None) -> int:
             print(ligne)
     commande_arbre = preparer_arbre.COMMANDE if absents_arbre else None
 
+    # TF-3104 — un préalable PÉRIMÉ (build ou dépendances plus anciens que leurs sources, `.venv`
+    # plus ancien que `uv.lock`) fait mesurer un banc qui n'est plus celui du dépôt : le 06/12/2026,
+    # un `dist` du 12/08 a servi 3 refus V30 faux à la recette entière, deux fois. La péremption est
+    # celle de `preparer_arbre.py` (`prerequis_perimes`), non recalculée ici. La recette s'ARRÊTE
+    # avant tout banc, code 3 comme un préalable absent : même mesure impossible, même remède.
+    perimes_arbre = preparer_arbre.prerequis_perimes(RACINE) if a_auditer else []
+    if perimes_arbre:
+        for ligne in preparer_arbre.lignes_prerequis_perimes(perimes_arbre):
+            print(ligne)
+        print("  RECETTE ARRÊTÉE avant tout banc — S-01 NON PRONONCÉ : un banc périmé ne se mesure")
+        print("  pas (code 3, comme un préalable absent). Refaire les préalables, puis rejouer.")
+        return 3
+
     rouge = vert = None
     contexte: dict = {"alteres": [], "empreintes_avant": {}, "prealables": {}}
     if a_auditer:
