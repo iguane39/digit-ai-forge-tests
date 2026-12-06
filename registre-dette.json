@@ -1294,6 +1294,12 @@
       "statut": "todo"
     },
     {
+      "id": "declarations-006",
+      "domaine": "declarations",
+      "enonce": "declarations : une declaration SANS `empreinte` reprend celle du rapport PRECEDENT (TF-3011) seulement si ce rapport l a servie a un constat de meme motif, preuve, auteur et date ; l empreinte reprise est celle de la ligne qu il lui a servie, ce qui suppose que cette ligne etait la bonne, et une ligne reecrite entre les deux rapports ne se suit pas",
+      "statut": "todo"
+    },
+    {
       "id": "dotnet-test-001",
       "domaine": "dotnet-test",
       "enonce": "dotnet : « exercé » veut dire qu au moins un test a VRAIMENT tourné sur la cible (`dotnet test`, rapport TRX) ; la couverture de code n est pas mesurée (ni coverlet, ni mutation) : un test qui passe n est pas un test qui asserte",

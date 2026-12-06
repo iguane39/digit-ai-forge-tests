@@ -117,6 +117,8 @@ Un constat bloquant qui apparaît d'une passe à l'autre sans que le fichier ait
 
 La date du rapport précédent est son champ `genere_le` (écrit par chaque rapport depuis TF-2862), à défaut la date de son fichier, et la section le dit. « Nouveau par la règle » est une **inférence** (aucun oracle ne publie la version de sa règle) : la limite est au registre de dette. Le rapport lisible porte une ligne de synthèse et nomme jusqu'à dix constats nouveaux par la règle.
 
+Un constat dont la ligne a bougé entre les deux rapports n'est pas neuf (TF-3011) : il se retrouve par fichier, règle et texte du message, départagé par l'empreinte du texte de sa ligne, que chaque constat publie (`nouveaute.empreinte_ligne`). Une déclaration de `forge/constats-contestes.jsonl` écrite sans `texte` ni `empreinte` reprend de même l'empreinte que le rapport précédent a publiée pour la ligne qu'il lui a servie : elle suit son constat à travers les déplacements, et le rapport la nomme (`declarations.epinglees`, `ancrage` `empreinte-du-rapport-precedent`) avec la ligne à recopier pour ne plus dépendre du rapport précédent. Un rapport précédent qui n'a pas servi la déclaration n'ancre rien, et une ligne réécrite ne se suit pas.
+
 Dans le même retour, le pan `securite` ne classe plus **bloquant** un constat `incomplete-sanitization` dont la ligne est un `replace` dont le résultat part à `parseFloat`, `parseInt` ou `Number` : on y convertit, on n'assainit pas. Le constat reste signalé (identifiant inchangé), son reclassement se dit au `non_juge`, et un `replace` dont le résultat ne part pas à une conversion reste bloquant.
 
 ### Codes de sortie
@@ -2070,6 +2072,8 @@ le *peuplement* est écrit en dur dans les pages du banc, parce que peupler une 
 la responsabilité du projet audité, pas du framework. Les défauts plantés côté rouge : lien
 vers une page absente (404), trace d'exception rendue dans une page qui répond 200, page sans
 aucun marqueur de contenu, erreur console au chargement, bouton sans le moindre écouteur.
+
+La famille g du pan `gestes` (droits par rôle, H-28 du corpus, TF-3034) exige deux sessions étiquetées et une matrice des droits, que le pan `qualif` lirait aussi : la recette la joue donc dans une **seconde passe du seul pan `gestes`**, sur `fixtures/droits/banc-rouge/` et `fixtures/droits/banc-vert/` (deux états de session par cookie, `fixtures/droits/matrice-droits.json` copiée dans un projet jetable, un serveur qui répond aux écritures selon le cookie), puis joint ses constats au rapport du banc. Au rouge, le lecteur voit « Supprimer », que la matrice lui interdit, et son clic aboutit (200) : un constat `action-interdite-au-role-accomplie`, et « Archiver », cachée au lecteur, n'en donne aucun. Au vert, aucune action interdite n'est montrée, et la recette exige que la famille y soit **exercée** et passe : un vert où elle serait `SKIP` ne prouverait rien. Les bancs eux-mêmes ne portent ni matrice ni session : ce que `qualif` y mesure ne change pas.
 
 Elle ajoute six vérifications **sur pièces**, pour des mécanismes qu'aucun banc ne peut
 exercer : le lecteur SQL (`;` dans un commentaire, en fin de ligne commentée, dans un bloc,

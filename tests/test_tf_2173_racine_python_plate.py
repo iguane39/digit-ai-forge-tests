@@ -309,7 +309,7 @@ class TestOptionPython:
             "verdict": "PASS",
         }
         monkeypatch.setattr(cli, "analyser", lambda c, pans=None: dict(rapport))
-        monkeypatch.setattr("forge_tests.declarations.appliquer", lambda r, c: None)
+        monkeypatch.setattr("forge_tests.declarations.appliquer", lambda r, c, **_: None)
         return cible
 
     def test_rouge_l_option_existe_et_designe_l_interpreteur(

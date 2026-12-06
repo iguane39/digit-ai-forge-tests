@@ -147,6 +147,10 @@ NON_JUGE = [
     "ligne (fichier, balise, classe) vise le seul constat libre de cette forme ; si le constat "
     "conteste a disparu et qu un AUTRE de meme forme est apparu, c est lui qui est ecarte — le "
     "rapprochement est donc publie au rapport, jamais tu, et `texte` le rend exact",
+    "declarations : une declaration SANS `empreinte` reprend celle du rapport PRECEDENT (TF-3011) "
+    "seulement si ce rapport l a servie a un constat de meme motif, preuve, auteur et date ; "
+    "l empreinte reprise est celle de la ligne qu il lui a servie, ce qui suppose que cette ligne "
+    "etait la bonne, et une ligne reecrite entre les deux rapports ne se suit pas",
 ]
 
 
@@ -537,16 +541,64 @@ def _recompter_bandes(rapport: dict) -> None:
         rapport["bandes_de_risque_declares"] = _bandes(ecartes)
 
 
-def appliquer(rapport: dict, cible: Path, aujourdhui: _dt.date | None = None) -> dict:
+def _epingler_sur_le_precedent(declarations: dict[str, dict], precedent: dict | None) -> dict:
+    """Pose sur chaque déclaration sans `empreinte` celle du rapport PRÉCÉDENT — TF-3011.
+
+    Une déclaration écrite avant `texte` et `empreinte` ne porte aucun ancrage : cinq constats de
+    même message la laissent ambiguë dès que les lignes bougent. Le rapport précédent, lui, l a
+    SERVIE à une ligne précise (le constat porte sa `declaration`, de même motif, preuve, auteur et
+    date) et a publié l empreinte de cette ligne (`nouveaute.empreinte_ligne` du constat, à défaut
+    `declarations.empreintes`). La déclaration la reprend : elle vise cette ligne, où qu elle soit
+    passée. Une `empreinte` écrite par le projet prime ; un précédent qui n a pas servi la
+    déclaration n ancre rien. Rend `{clé déclarée: empreinte reprise}`.
+    """
+    if not isinstance(precedent, dict):
+        return {}
+    publiees = precedent.get("declarations")
+    publiees = publiees.get("empreintes") if isinstance(publiees, dict) else None
+    publiees = publiees if isinstance(publiees, dict) else {}
+    servis: dict[str, list[dict]] = {}
+    anciens = precedent.get("findings")
+    for ancien in anciens if isinstance(anciens, list) else []:
+        if isinstance(ancien, dict) and isinstance(ancien.get("declaration"), dict):
+            for cle in cles_du_finding(ancien):
+                servis.setdefault(cle, []).append(ancien)
+    epinglees: dict[str, str] = {}
+    for cle, entree in declarations.items():
+        if cle.startswith("(ligne ") or not entree.get("constat") or entree.get("empreinte"):
+            continue
+        for ancien in servis.get(entree["constat"], []):
+            servie = ancien["declaration"]
+            if any(servie.get(champ) != entree.get(champ)
+                   for champ in ("motif", "preuve", "par", "date")):
+                continue
+            if entree.get("texte") and _texte(entree["texte"]) != _texte(ancien.get("message")):
+                continue
+            nouveaute = ancien.get("nouveaute")
+            publiee = (nouveaute.get("empreinte_ligne") if isinstance(nouveaute, dict) else None) \
+                or publiees.get(cles_du_finding(ancien)[0])
+            if isinstance(publiee, str) and publiee:
+                entree["empreinte"] = publiee
+                entree["empreinte_du_precedent"] = True
+                epinglees[cle] = publiee
+                break
+    return epinglees
+
+
+def appliquer(
+    rapport: dict, cible: Path, aujourdhui: _dt.date | None = None, precedent: dict | None = None
+) -> dict:
     """Applique au rapport les déclarations du projet. Idempotent, et LECTURE SEULE (G-1).
 
     Le rapport gagne une section `declarations` — toujours présente une fois ce point
     d application franchi, y compris quand le projet n a rien déclaré : un canal que le projet
-    ignore est un canal qui n existe pas.
+    ignore est un canal qui n existe pas. `precedent` (TF-3011) est le rapport de comparaison :
+    il ancre par son empreinte publiée les déclarations qui n en portent pas.
     """
     reintegrer(rapport)
     source = Path(cible) / FICHIER
     declarations = charger(cible, aujourdhui)
+    epinglees = _epingler_sur_le_precedent(declarations, precedent)
     findings = rapport.get("findings") or []
 
     def _poser(finding: dict, entree: dict) -> None:
@@ -587,7 +639,8 @@ def appliquer(rapport: dict, cible: Path, aujourdhui: _dt.date | None = None) ->
         _poser(finding, entree)
         retrouve = cles_du_finding(finding)[0]
         ancrage = (
-            "empreinte" if entree.get("empreinte")
+            "empreinte-du-rapport-precedent" if entree.get("empreinte_du_precedent")
+            else "empreinte" if entree.get("empreinte")
             else "texte" if entree.get("texte") else "forme-sans-ligne"
         )
         finding["declaration"]["rapprochee_de"] = entree["constat"]
@@ -600,9 +653,12 @@ def appliquer(rapport: dict, cible: Path, aujourdhui: _dt.date | None = None) ->
                 "ancrage": ancrage,
                 "a_faire": f"remplacer `{entree['constat']}` par `{retrouve}` dans `{FICHIER}`"
                 + (
-                    ""
-                    if ancrage != "forme-sans-ligne"
-                    else " et y ajouter `texte` (le message du constat) pour un ancrage exact"
+                    " et y ajouter `texte` (le message du constat) pour un ancrage exact"
+                    if ancrage == "forme-sans-ligne"
+                    else f" et y ajouter `\"empreinte\": \"{entree['empreinte']}\"` : le rapport"
+                    " précédent ne sera plus nécessaire pour suivre ce constat"
+                    if ancrage == "empreinte-du-rapport-precedent"
+                    else ""
                 ),
             }
         )
@@ -656,6 +712,8 @@ def appliquer(rapport: dict, cible: Path, aujourdhui: _dt.date | None = None) ->
         "rapprochees": rapprochees,
         "ambigues": ambigues,
         "empreintes": empreintes,
+        # TF-3011 — les déclarations sans `empreinte` ancrées sur celle du rapport précédent.
+        "epinglees": epinglees,
         "entrees": sorted(declarations.values(), key=lambda e: (e.get("ligne") or 0)),
         # Ce que le projet doit écrire pour se servir du canal — au rapport, pas dans une doc
         # qu il faudrait connaître d avance.
@@ -671,7 +729,9 @@ def appliquer(rapport: dict, cible: Path, aujourdhui: _dt.date | None = None) ->
             "constats de meme identifiant et de textes differents portent chacun leur "
             "declaration. Quand plusieurs constats partagent le meme message, `empreinte` (celle "
             "de la ligne visee, publiee dans `declarations.empreintes`) ancre la declaration sur "
-            "SA ligne : elle la suit quand les lignes se decalent"
+            "SA ligne : elle la suit quand les lignes se decalent. Une declaration sans "
+            "`empreinte` reprend celle que le rapport precedent (`--precedent`) a publiee pour "
+            "la ligne qu'il lui a servie (`declarations.epinglees`)"
         ),
     }
     return rapport

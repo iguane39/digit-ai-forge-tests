@@ -1,0 +1,19 @@
+{
+  "profils": ["admin", "lecteur"],
+  "actions": [
+    {
+      "nom": "supprimer",
+      "methode": "DELETE",
+      "route": "/api/commandes/{id}",
+      "mute": true,
+      "attendu": {"admin": 200, "lecteur": 403}
+    },
+    {
+      "nom": "archiver",
+      "methode": "POST",
+      "route": "/api/commandes/{id}/archive",
+      "mute": true,
+      "attendu": {"admin": 200, "lecteur": 403}
+    }
+  ]
+}
