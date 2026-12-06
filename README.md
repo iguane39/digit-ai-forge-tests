@@ -1078,8 +1078,12 @@ portée — l'instruction serait coupée au mauvais endroit.
 - Un arbre de travail neuf (`git worktree add`, clone) n'a pas les préalables des bancs : `.venv` du
   back, `node_modules` et `dist` du front (TF-2467). Une commande unique, hors ligne, les prépare,
   depuis la racine du dépôt : `uv run --frozen --offline python recette/preparer_arbre.py`
-  (`--verifier` liste ce qui manque sans rien modifier). Sans eux, la recette rend « PRÉREQUIS
-  ABSENT » et ne prononce pas S-01 (code 3) ; elle ne le déclare plus « NON TENU ».
+  (`--verifier` liste ce qui manque ou est périmé sans rien modifier). Sans eux, la recette rend
+  « PRÉREQUIS ABSENT » et ne prononce pas S-01 (code 3) ; elle ne le déclare plus « NON TENU ».
+  La commande ne refait pas que ce qui manque : un `dist` plus ancien que la plus récente
+  des sources du front (fichiers suivis par git sous `frontend/`, hors `dist` et `node_modules`), ou
+  un `node_modules` plus ancien que `package-lock.json`, est rejoué, avec les deux dates dites. La
+  comparaison porte sur la date de modification des fichiers sur le disque.
 
 **Dans le projet ANALYSÉ**
 
