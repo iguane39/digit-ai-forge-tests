@@ -157,21 +157,27 @@ def chemin_exclu(
 # Ce filtre ne retire QUE ce que les listes de noms ne couvrent pas déjà : un `dist/` ou un
 # `node_modules/` ignorés par git restent soumis à la politique de chaque pan (le catalogue i18n
 # lit `dist/` à dessein). Inclusion explicite : le nom du dossier dans `FORGE_TESTS_INCLURE`.
-_CACHE_GIT: dict[str, tuple[str, tuple[str, ...]]] = {}
+_CACHE_GIT: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {}
 
 
 def _normal(chemin: os.PathLike[str] | str) -> str:
     return os.path.normcase(os.path.abspath(os.fspath(chemin)))
 
 
-def _ignores_du_depot(racine: os.PathLike[str] | str) -> tuple[str, tuple[str, ...]]:
-    """(racine git normalisée, dossiers ignorés en chemins absolus normalisés), en cache."""
+def _ignores_du_depot(
+    racine: os.PathLike[str] | str,
+) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    """(racine git normalisée, dossiers ignorés, FICHIERS ignorés), chemins absolus normalisés.
+
+    TF-3124 : les fichiers ignorés isolés (un `.env`, un `config.local.py`) se lisent dans la même
+    liste que les dossiers, sans second appel à git. En cache.
+    """
     import subprocess
 
     cle = _normal(racine)
     if cle in _CACHE_GIT:
         return _CACHE_GIT[cle]
-    resultat: tuple[str, tuple[str, ...]] = ("", ())
+    resultat: tuple[str, tuple[str, ...], tuple[str, ...]] = ("", (), ())
     try:
         haut = subprocess.run(
             ["git", "-C", cle, "rev-parse", "--show-toplevel"],
@@ -190,37 +196,64 @@ def _ignores_du_depot(racine: os.PathLike[str] | str) -> tuple[str, tuple[str, .
                 noms_geres = OUTILLAGE | HORS_PRODUIT
                 inclus = _inclus_declares()
                 dossiers = []
+                fichiers = []
                 for brut in liste.stdout.split("\0"):
-                    if not brut.endswith("/"):
-                        continue  # un fichier ignoré isolé ne porte pas un autre code
+                    if not brut:
+                        continue
+                    est_dossier = brut.endswith("/")
                     relatif = brut.rstrip("/")
                     nom = relatif.rsplit("/", 1)[-1]
                     if nom in noms_geres or nom in inclus or nom.endswith(MOTIFS_ASPIRES):
                         continue
                     absolu = _normal(os.path.join(depot, relatif))
-                    # Seuls les dossiers SOUS la racine auditée : une racine logée elle-même dans
+                    # Seuls les chemins SOUS la racine auditée : une racine logée elle-même dans
                     # un dossier ignoré d un dépôt parent ne s exclut pas d elle-même.
-                    if absolu.startswith(cle + os.sep):
-                        dossiers.append(absolu)
-                resultat = (_normal(depot), tuple(sorted(dossiers)))
+                    if not absolu.startswith(cle + os.sep):
+                        continue
+                    # TF-3124 : un fichier ignoré isolé n est pas versionné non plus (un `.env`,
+                    # ligne 20 d un `.gitignore`). Il ne rejoint PAS la liste des dossiers : le
+                    # filtre `ignore_par_git` des autres pans reste celui de TF-1767.
+                    (dossiers if est_dossier else fichiers).append(absolu)
+                resultat = (_normal(depot), tuple(sorted(dossiers)), tuple(sorted(fichiers)))
     except (OSError, subprocess.SubprocessError):
-        resultat = ("", ())
+        resultat = ("", (), ())
     _CACHE_GIT[cle] = resultat
     return resultat
 
 
 def ignore_par_git(chemin: os.PathLike[str] | str, racine: os.PathLike[str] | str) -> bool:
     """`chemin` est-il sous un dossier que le dépôt de `racine` ignore (hors noms déjà gérés) ?"""
-    _depot, dossiers = _ignores_du_depot(racine)
+    _depot, dossiers, _fichiers = _ignores_du_depot(racine)
     if not dossiers:
         return False
     cible = _normal(chemin)
     return any(cible == d or cible.startswith(d + os.sep) for d in dossiers)
 
 
+def fichier_ignore_par_git(chemin: os.PathLike[str] | str, racine: os.PathLike[str] | str) -> bool:
+    """`chemin` est-il un FICHIER que le dépôt de `racine` ignore, listé isolément (TF-3124) ?
+
+    Un fichier sous un dossier ignoré relève de `ignore_par_git`, pas de cette fonction.
+    Même réserve que TF-1767 : le nom réclamé dans `FORGE_TESTS_INCLURE` le remet au périmètre.
+    """
+    _depot, _dossiers, fichiers = _ignores_du_depot(racine)
+    return bool(fichiers) and _normal(chemin) in fichiers
+
+
+def fichiers_ignores_git(racine: os.PathLike[str] | str) -> list[str]:
+    """Les fichiers ignorés isolément par `.gitignore`, relatifs à `racine`, en chemins posix."""
+    _depot, _dossiers, fichiers = _ignores_du_depot(racine)
+    base = _normal(racine)
+    return [
+        Path(os.path.relpath(f, base)).as_posix()
+        for f in fichiers
+        if f.startswith(base + os.sep)
+    ]
+
+
 def ignores_git(racine: os.PathLike[str] | str) -> list[str]:
     """Les dossiers exclus par `.gitignore`, relatifs à `racine`, pour publication au rapport."""
-    _depot, dossiers = _ignores_du_depot(racine)
+    _depot, dossiers, _fichiers = _ignores_du_depot(racine)
     base = _normal(racine)
     sortie = []
     for d in dossiers:

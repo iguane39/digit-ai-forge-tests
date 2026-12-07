@@ -1339,6 +1339,14 @@ cette copie (TF-2654), pour les secrets, le SAST et les manifestes de dépendanc
 constats bloquants sur 701 dans `vendor-check` (614), des sauvegardes (21), des clients (6) et un
 dossier d'exécution (2).* Les dossiers écartés sont nommés dans le non-jugé du pan.
 
+Le pan `securite` écarte aussi les **fichiers** que le dépôt ignore (un `.env` listé au
+`.gitignore`, TF-3124) : ils ne sont pas copiés pour les oracles délégués, et le non-jugé du pan
+les nomme (douze au plus, le total à côté). Les autres pans gardent le filtre de dossiers de
+TF-1767. Pour réclamer un fichier : son nom dans `FORGE_TESTS_INCLURE`. Un constat de secret ne
+porte jamais le début de la valeur détectée : l'identifiant et la localisation s'arrêtent au
+`fichier:ligne`, `oracle-secrets` joignant à son lieu les premiers caractères de la valeur, que le
+pan retire avant de composer l'identifiant.
+
 ### Ce que git ne suit pas n'est pas jugé par le pan `prompts` (TF-2118)
 
 Dans un dépôt git, le pan `prompts` n'inventorie que les sources **suivies** (`git ls-files`,

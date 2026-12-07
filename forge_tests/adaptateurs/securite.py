@@ -363,6 +363,7 @@ def _sources_du_produit(
     gabarits: list[str] | None = None,
     projet: Path | None = None,
     ignores_git: list[str] | None = None,
+    fichiers_ignores: list[str] | None = None,
 ) -> Path:
     """Copie FILTRÉE de `application`, sans les dossiers de dépendances.
 
@@ -381,6 +382,9 @@ def _sources_du_produit(
     `projet` (la racine du projet audité) et `ignores_git` portent le périmètre exclu par git
     (TF-2654) : un dossier que le dépôt ignore n'est pas copié, et son nom, relatif à `projet`,
     est ajouté à `ignores_git`. Sans `projet`, rien n'est écarté de ce chef.
+
+    TF-3124 : un FICHIER que le dépôt ignore (un `.env`) n'est pas copié non plus, et son chemin
+    est ajouté à `fichiers_ignores`.
     """
     cible = tmp / "sources"
     filtre = shutil.ignore_patterns(*_EXCLUS_DEPENDANCES)
@@ -402,6 +406,19 @@ def _sources_du_produit(
                     exclus.add(nom)
                     if ignores_git is not None:
                         ignores_git.append(os.path.relpath(chemin, projet).replace(os.sep, "/"))
+        # TF-3124 : le filtre de TF-2654 ne retirait que des DOSSIERS. Un `.env` ignoré (ligne 20
+        # du `.gitignore` de la forge) est pourtant un fichier non versionné : gitleaks et semgrep
+        # le lisaient, et leurs constats entraient au rapport versionné.
+        if projet is not None:
+            for nom in noms:
+                chemin = Path(dossier) / nom
+                if nom not in exclus and chemin.is_file() and exclusions.fichier_ignore_par_git(
+                    chemin, projet
+                ):
+                    exclus.add(nom)
+                    if fichiers_ignores is not None:
+                        relatif = os.path.relpath(chemin, projet).replace(os.sep, "/")
+                        fichiers_ignores.append(relatif)
         # LE MARQUEUR PLUTOT QUE LE NOM (TF-0537). Un `saved_resource` sans extension, ou un
         # fichier renomme a la main, echappe a tout motif de nom. Les navigateurs ecrivent
         # « saved from url » en tete d une page sauvegardee : sa presence dit d ou vient le
@@ -489,6 +506,10 @@ def _manifestes_du_produit(
                 shutil.copy2(reel, destination)
                 origine[relatif.as_posix()] = reel
     return copie
+
+
+# Séparateur entre le lieu et un fragment de la valeur détectée, dans le `where` d'`oracle-secrets`.
+_SEPARATEUR_FRAGMENT = " · "
 
 
 def _relocaliser(texte: str, scan: Path, application: Path) -> str:
@@ -732,10 +753,12 @@ def analyser(cible: Path) -> SortieAdaptateur:
     bancs: list[str] = []
     gabarits: list[str] = []
     ignores_git: list[str] = []
+    fichiers_ignores: list[str] = []
     ecartes_vides: list[str] = []
     with tempfile.TemporaryDirectory(prefix="forge-tests-securite-") as brouillon:
         scan = _sources_du_produit(
-            application, Path(brouillon), vendorises, bancs, aspires, gabarits, cible, ignores_git
+            application, Path(brouillon), vendorises, bancs, aspires, gabarits, cible, ignores_git,
+            fichiers_ignores,
         )
         # TF-2654 : le périmètre exclu par git se DIT, comme les autres exclusions de ce pan — et
         # le rapport porte déjà ces dossiers sous `perimetre_exclu_git` : ici, ce que CE scan a
@@ -748,6 +771,16 @@ def analyser(cible: Path) -> SortieAdaptateur:
                 + " — non versionnés, donc hors produit : leurs constats ne sont ni comptés ni "
                 "bloquants (`perimetre_exclu_git`, TF-1767). Réclamer un dossier : son nom dans "
                 "FORGE_TESTS_INCLURE"
+            )
+        if fichiers_ignores:
+            # TF-3124 : même doctrine que les dossiers, et la borne d'affichage dit son total.
+            ordre = sorted(fichiers_ignores)
+            non_juge.append(
+                f"securite : {len(ordre)} fichier(s) ignoré(s) par git écarté(s) de ce scan — "
+                + ", ".join(ordre[:12])
+                + (f" (+{len(ordre) - 12} autres)" if len(ordre) > 12 else "")
+                + " — non versionnés, donc hors produit : leurs constats ne sont ni comptés ni "
+                "bloquants. Réclamer un fichier : son nom dans FORGE_TESTS_INCLURE"
             )
         # TF-0291 : la MESURE de l exclusion — ce que CE scan a reellement ecarte parce que le
         # projet audite est la forge elle-meme. La regle vit dans `NON_JUGE` ; ici on nomme les
@@ -885,6 +918,10 @@ def analyser(cible: Path) -> SortieAdaptateur:
                     ou = str(origine_manifestes[brut["where"]])
                 else:
                     ou = _relocaliser(str(brut.get("where") or application), scan, application)
+                # TF-3124 : `oracle-secrets` publie `lieu · 4 premiers caractères de la valeur…`.
+                # Ce fragment ne compose JAMAIS un identifiant, ni le lieu qui part au rapport
+                # versionné : deux constats `securite:secrets` portaient ainsi le début du secret.
+                ou = ou.split(_SEPARATEUR_FRAGMENT, 1)[0]
                 identifiant = f"securite:{nom}:{ou}"
                 # TF-2862 : un `replace` dont le résultat part à une conversion numérique n'est pas
                 # un assainissement — le constat reste SIGNALÉ, il n'est plus bloquant.
