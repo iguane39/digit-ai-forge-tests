@@ -510,6 +510,8 @@ def _manifestes_du_produit(
 
 # Séparateur entre le lieu et un fragment de la valeur détectée, dans le `where` d'`oracle-secrets`.
 _SEPARATEUR_FRAGMENT = " · "
+# Un lieu qui finit par un numéro de ligne (`fichier:12`) ; le scanner intégré n'en publie pas.
+_LIGNE_FINALE = re.compile(r":\d+$")
 
 
 def _relocaliser(texte: str, scan: Path, application: Path) -> str:
@@ -893,6 +895,7 @@ def analyser(cible: Path) -> SortieAdaptateur:
             if oracle_en_echec:
                 echec = True
             infos = 0
+            rangs_sans_ligne: dict[str, int] = {}
             for brut in rapport.get("findings", []):
                 if brut.get("sev") == "info":
                     infos += 1
@@ -923,6 +926,14 @@ def analyser(cible: Path) -> SortieAdaptateur:
                 # versionné : deux constats `securite:secrets` portaient ainsi le début du secret.
                 ou = ou.split(_SEPARATEUR_FRAGMENT, 1)[0]
                 identifiant = f"securite:{nom}:{ou}"
+                # TF-3147 : sans numéro de ligne (scanner intégré : `fichier · 6 caractères…`), le
+                # fragment retiré était tout ce qui distinguait deux alertes d'un même fichier. Le
+                # rang d'apparition prend sa place : le premier garde l'identifiant nu, le suivant
+                # porte `#2`, `#3`… Aucun caractère de la valeur n'y entre.
+                if nom == "secrets" and not _LIGNE_FINALE.search(ou):
+                    rang = rangs_sans_ligne[identifiant] = rangs_sans_ligne.get(identifiant, 0) + 1
+                    if rang > 1:
+                        identifiant = f"{identifiant}#{rang}"
                 # TF-2862 : un `replace` dont le résultat part à une conversion numérique n'est pas
                 # un assainissement — le constat reste SIGNALÉ, il n'est plus bloquant.
                 convertit = (

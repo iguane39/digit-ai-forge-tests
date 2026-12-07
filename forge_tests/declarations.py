@@ -162,6 +162,24 @@ def _date(valeur: str) -> _dt.date | None:
         return None
 
 
+#: L'ancienne forme d'un identifiant `securite:secrets` (avant TF-3124) : `…:ligne · AKIA…`, le lieu
+#: suivi du début de la valeur détectée. Seule cette forme est ramenée : un ` · ` d'un autre
+#: identifiant fait partie de son identité.
+_SECRETS_ANCIENNE_FORME = re.compile(r"^((?:securite/)?securite:secrets:.+?) · .{1,12}…$")
+
+
+def _forme_courante_du_constat(constat: str) -> str:
+    """`securite/securite:secrets:f.py:12 · AKIA…` → `securite/securite:secrets:f.py:12` (TF-3147).
+
+    Le fragment de valeur n'entre plus dans l'identifiant (TF-3124) : une contestation qui l'écrit
+    encore vise le même constat. Sans numéro de ligne, deux constats d'un même fichier n'ont plus
+    que le rang pour se distinguer ; la déclaration ancienne ne dit pas lequel elle visait, et la
+    seconde reste refusée comme doublon : rien n'est deviné.
+    """
+    trouve = _SECRETS_ANCIENNE_FORME.match(constat)
+    return trouve.group(1) if trouve else constat
+
+
 def _refus(entree: dict, pourquoi: str, statut: str = REFUSEE) -> dict:
     return {**entree, "statut": statut, "motif_du_refus": pourquoi}
 
@@ -204,6 +222,12 @@ def charger(cible: Path, aujourdhui: _dt.date | None = None) -> dict[str, dict]:
                             "explication", "classe", "texte", "empreinte")
             },
         }
+        # TF-3147 : un constat `securite:secrets` écrit sous sa forme d'avant TF-3124 est ramené
+        # à la forme courante ; ce que le projet avait écrit reste lisible (`constat_ecrit`).
+        courant = _forme_courante_du_constat(entree["constat"])
+        if courant != entree["constat"]:
+            entree["constat_ecrit"] = entree["constat"]
+            entree["constat"] = courant
         cle = entree["constat"] or f"(ligne {rang})"
         # TF-2658 : le doublon se juge sur le COUPLE `constat` + `texte` quand `texte` est fourni.
         # Deux constats SAST distincts sur la même ligne partagent un identifiant et ne se
