@@ -423,6 +423,37 @@ def _ecartes_par_contexte(texte: str, suffixe: str) -> set[str]:
     return hors - retenus
 
 
+# --- TF-3273 : un fichier d ENVIRONNEMENT ne donne au rapport que le NOM de ses clés -------------
+# Le 16/12/2026, une session a lu au rapport d un audit la valeur d une clé du `.env` d un produit
+# (`OVH_AI_ENDPOINTS_MODEL`) : ici un nom de modèle, mais le même mécanisme recopierait une clé
+# secrète. Un fichier d environnement (`.env`, `.env.*`, `*.env`) est donc lu par CLÉ : un modèle
+# qu il désigne s inventorie sous le nom de la clé, jamais sous sa valeur ; la valeur ne sert
+# qu au jugement d épinglage et à la mise en regard d un cas du corpus, et ne sort pas du pan.
+_AFFECTATION_ENV = re.compile(
+    r"^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*(.*?)[ \t]*$", re.MULTILINE
+)
+
+
+def est_un_fichier_d_environnement(chemin: Path) -> bool:
+    """`.env`, `.env.local`, `.env.forge-tests`, `backend.env` : un fichier de valeurs d un
+    produit. Le test porte sur la FORME du nom, pas sur ce que le pan lit aujourd hui."""
+    nom = chemin.name.lower()
+    return nom == ".env" or nom.startswith(".env.") or nom.endswith(".env")
+
+
+def modeles_d_environnement(texte: str) -> dict[str, list[str]]:
+    """`{clé: [valeurs]}` des affectations d un fichier d environnement dont la valeur a la forme
+    d un nom de modèle. Les valeurs restent dans le pan : seul le nom de la clé est publié."""
+    trouves: dict[str, list[str]] = {}
+    for cle, brut in _AFFECTATION_ENV.findall(texte):
+        valeur = brut.split(" #", 1)[0].strip().strip("\"'`").strip()
+        if _MODELE.match(valeur):
+            valeurs = trouves.setdefault(cle, [])
+            if valeur not in valeurs:
+                valeurs.append(valeur)
+    return trouves
+
+
 def modeles_cites(texte: str, suffixe: str = "") -> list[str]:
     """Noms de modèles cités par ce texte — littéral de chaîne ou clé `modele:` uniquement.
 
@@ -491,10 +522,13 @@ def _collecte(cible: Path) -> dict:
     """Tout ce que le pan sait lire du projet, en UNE passe : prompts, modèles, cas.
 
     Retour : `{"prompts": {id: (chemin, source)}, "modeles": {nom: source},
-    "cas": [dict], "corpus_absents": [(id_prompt, source, chemin_declare)]}`.
+    "modeles_env": {clé: (source, [valeurs])}, "cas": [dict],
+    "corpus_absents": [(id_prompt, source, chemin_declare)]}`.
     """
     prompts: dict[str, tuple[Path, str]] = {}
     modeles: dict[str, str] = {}
+    # TF-3273 : clé d environnement -> (fichier, valeurs). Les valeurs ne sortent jamais du pan.
+    modeles_env: dict[str, tuple[str, list[str]]] = {}
     cas: list[dict] = []
     corpus_absents: list[tuple[str, str, str]] = []
 
@@ -522,12 +556,20 @@ def _collecte(cible: Path) -> dict:
         if est_un_corpus(chemin, cible):
             cas.extend(_cas(texte))
 
+        if est_un_fichier_d_environnement(chemin):
+            # TF-3273 : par CLÉ, jamais par valeur — la valeur n entre pas dans `modeles`.
+            for cle, valeurs in modeles_d_environnement(texte).items():
+                entree = modeles_env.setdefault(cle, (str(chemin), []))
+                entree[1].extend(v for v in valeurs if v not in entree[1])
+            continue
+
         for nom in modeles_cites(texte, chemin.suffix):
             modeles.setdefault(nom, str(chemin))
 
     return {
         "prompts": prompts,
         "modeles": modeles,
+        "modeles_env": modeles_env,
         "cas": cas,
         "corpus_absents": corpus_absents,
     }
@@ -611,7 +653,24 @@ def inventaire(cible: Path) -> list[Element]:
         )
         for nom, source in sorted(collecte["modeles"].items())
     )
+    # TF-3273 : un modèle désigné dans un fichier d environnement s inventorie sous le nom de sa
+    # clé ; sa valeur ne s écrit pas au rapport.
+    elements.extend(
+        Element(
+            f"modele:{cle}",
+            PAN,
+            f"modèle désigné par la clé d environnement « {cle} » "
+            f"({_etat_d_epinglage(valeurs)} ; valeur non reproduite)",
+            source,
+        )
+        for cle, (source, valeurs) in sorted(collecte["modeles_env"].items())
+    )
     return elements
+
+
+def _etat_d_epinglage(valeurs: list[str]) -> str:
+    """`épinglé` si TOUTES les valeurs que la clé prend dans les fichiers lus le sont."""
+    return "épinglé" if all(est_epingle(v) for v in valeurs) else "alias mouvant"
 
 
 def exerces(cible: Path) -> set[str]:
@@ -637,6 +696,11 @@ def exerces(cible: Path) -> set[str]:
                 f"modele:{m}" for m in collecte["modeles"]
             }:
                 couverts.add(f"modele:{nom.strip()}")
+            # TF-3273 : le cas cite la VALEUR ou le nom de la clé ; l élément est celui de la clé.
+            if isinstance(nom, str):
+                for cle, (_source, valeurs) in collecte["modeles_env"].items():
+                    if nom.strip() == cle or nom.strip() in valeurs:
+                        couverts.add(f"modele:{cle}")
     return couverts
 
 
@@ -656,6 +720,28 @@ def _findings_modeles(cible: Path) -> list[Finding]:
                 message=(
                     f"modèle « {nom} » désigné par un ALIAS mouvant, jamais par une version "
                     "épinglée (forme `nom-AAAAMMJJ`) — un alias change le système sous test "
+                    "sans qu'aucun commit ne bouge : `claude-opus-4-1-20250805` a été retiré "
+                    "le 2026-08-05, et Google remappe ses alias `-latest` à dates fixes "
+                    "(`gemini-flash-latest` -> `gemini-3.5-flash` le 2026-05-19)"
+                ),
+                risque=coter(PAN, identifiant, source),
+            )
+        )
+    # TF-3273 : même constat pour un modèle désigné par une clé d environnement, publié sous le
+    # nom de la clé — la valeur qui en fait un alias n est pas reproduite.
+    for cle, (source, valeurs) in sorted(collecte["modeles_env"].items()):
+        if all(est_epingle(v) for v in valeurs):
+            continue
+        identifiant = f"modele:{cle}"
+        findings.append(
+            Finding(
+                id=identifiant,
+                classe=classes.MODELE_NON_EPINGLE,
+                localisation=source,
+                message=(
+                    f"modèle désigné par la clé d'environnement « {cle} » par un ALIAS mouvant, "
+                    "jamais par une version épinglée (forme `nom-AAAAMMJJ`) — la valeur lue n'est "
+                    "pas reproduite au rapport (TF-3273) ; un alias change le système sous test "
                     "sans qu'aucun commit ne bouge : `claude-opus-4-1-20250805` a été retiré "
                     "le 2026-08-05, et Google remappe ses alias `-latest` à dates fixes "
                     "(`gemini-flash-latest` -> `gemini-3.5-flash` le 2026-05-19)"
