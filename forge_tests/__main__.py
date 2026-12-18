@@ -67,6 +67,13 @@ def analyser(cible: Path, pans: list[str] | None = None) -> dict:
         [m.PAN for _, m in retenus
          if not hasattr(m, "surface_propre") or m.surface_propre(cible)],
     )
+    # TF-3268 — la durée estimée s'annonce AVANT le premier pan (stderr), avec, au-delà de 30
+    # minutes, les pans que le périmètre du projet prouve présents : `--pans` est la voie normale
+    # d'une recette ciblée. Le 17/12/2026, 24 pans à 0,1 pan/min (~236 min) ne se savaient qu'après
+    # le premier pan fini.
+    from forge_tests.annonce_duree import annoncer
+
+    annoncer(cible, [module for _, module in retenus])
     dossier_run = str(cible / "forge") if (cible / "forge").is_dir() else None
     av = Avancement(dossier_run, unite="pan", raf=[m.PAN for _, m in retenus],
                     libelle=f"audit forge-tests de {cible.name}")

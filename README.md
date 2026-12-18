@@ -92,7 +92,7 @@ uv run python -m forge_tests <projet> --json   # rapport machine
 | Option | Effet |
 |---|---|
 | `--json` | rapport complet en JSON sur stdout (sinon résumé lisible) |
-| `--pans <pan> [...]` | restreint l'audit à ces pans (`front interface api data migrations batch fichiers back securite accessibilite contraste clavier visuel plancher qualif prompts i18n workers supabase parcours-personas reglages-plateforme controles invariants-affichage dotnet rejeu gestes`) |
+| `--pans <pan> [...]` | restreint l'audit à ces pans (`front interface api data migrations batch fichiers back securite accessibilite contraste clavier visuel plancher qualif prompts i18n workers supabase parcours-personas reglages-plateforme controles invariants-affichage dotnet rejeu gestes`) — **la voie normale d'une recette ciblée** : voir « Durée d'un audit et recette ciblée » |
 | `--generer <dossier>` | dépose les cas de test générés dans ce dossier de **dépôt extérieur** — jamais dans le projet analysé. Ces cas sont **à adopter et exécuter** (R-40), pas un livrable en soi. Les messages partent sur stderr : `--generer --json` produit un stdout JSON pur |
 | `--sortie <fichier>` | persiste le rapport dans ce fichier, **à l'identique** de stdout (le dossier parent est créé au besoin). **N'écrase jamais un fichier écrit le jour même** (TF-3087) : le lancement est refusé (code 2) avant la mesure, avec le nom libre suivant (`rapport-20261205.json` → `rapport-20261205b.json`) ; un fichier qui apparaît pendant la mesure ne perd pas celle-ci, elle s'écrit sous ce nom suivant, dit sur stderr. Un fichier d'un autre jour est remplacé comme avant |
 | `--python <interpréteur>` | interpréteur qui lance la suite du projet (couverture, mutation) quand il n'a pas de `.venv` : un **outil autonome** rangé hors de `backend/` (TF-2173). Équivaut à `FORGE_TESTS_PYTHON` et prime sur sa valeur dans `.env.forge-tests` ou `audit.env`. Un chemin qui n'existe pas est refusé à l'entrée (code 2), jamais remplacé par un autre interpréteur |
@@ -103,6 +103,32 @@ uv run python -m forge_tests <projet> --json   # rapport machine
 | `--depuis <rapport.json>` | ne mesure rien : relit un rapport déjà publié et en dérive le dashboard (et les livrables si `--livrables` est donné), **daté du jour du rapport** (`genere_le`, sinon la date du fichier). Sert à produire le dashboard d'un audit joué sans lui (TF-2926) |
 | `--copie-output` | sans effet depuis TF-2926, gardé pour les commandes existantes : le dashboard est déjà dans `<projet>/output/` (TF-1808) |
 | `--precedent <rapport.json>` | rapport antérieur servant de **point de comparaison** : le dashboard affiche alors la tendance de chaque compteur, et le rapport **date la nouveauté** de chaque constat (voir ci-dessous). Sans lui, l'onglet Synthèse le déclare, et la section `nouveaute` du rapport dit « non mesurée » |
+
+### Durée d'un audit et recette ciblée (TF-3268)
+
+Un audit de toute la racine joue un pan après l'autre, et la cadence ne se mesure qu'après le
+premier pan fini. Le 17/12/2026, sur un produit React 16 + .NET Framework, tout le registre des
+pans, à 0,1 pan/min, promettait ~236 minutes ; la recette ciblée `--pans front interface` en a
+pris ~17.
+
+Dès le lancement, avant le premier pan, l'audit écrit sur **stderr** (le stdout reste celui du
+rapport, `--json` compris) sa « Durée estimée de l'audit » : nombre de pans retenus × une cadence de
+référence de 10 minutes par pan (`forge_tests/annonce_duree.py`, relevée le 17/12/2026 sur une seule
+mesure : une estimation a priori, que la cadence mesurée remplace dès le premier pan fini). Au-delà
+de 30 minutes estimées, l'annonce ajoute :
+
+- la commande `--pans …` des pans **dont le périmètre est présent** sur le projet : l'adaptateur
+  prouve par `sans_objet` que le projet porte le sujet (un dossier `frontend\src`, un `*.csproj`…) ;
+- les pans **non décidables sans les jouer** (pas de `sans_objet` : `api`, `data`, `securite`…) :
+  à ajouter si la demande les vise ;
+- les pans **sans objet** sur ce projet, non proposés.
+
+`--pans` est donc **la voie normale d'une recette ciblée** : on choisit les pans que la demande
+vise, on ne laisse pas courir tout le registre sur un projet qui en porte une partie.
+
+```
+uv run python -m forge_tests <racine> --pans front interface --json --sortie <rapport.json>
+```
 
 ### Nouveauté d'un constat : la règle ou le code (TF-2862)
 
